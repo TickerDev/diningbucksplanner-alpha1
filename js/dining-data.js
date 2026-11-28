@@ -347,9 +347,25 @@ export function splitLocationStations(stations) {
   return { diningStations, additionalSections };
 }
 
+const STANDALONE_ADDON_RE = /\b(add[- ]?on|condiment|dressing|dipping sauce|side of|extra\s+|topping|packet|ketchup|mustard|mayonnaise|mayo\b|salsa cup|syrup|butter pat|margarine|cream cheese|sour cream|whipped cream|croutons|jalapeno|pickles|olives|relish|hot sauce|bbq sauce|ranch|vinaigrette|gravy)\b/i;
+
 /**
- * Rank general search results so items with nutritional information appear first,
- * followed by items without nutrition. Within each group, prioritize prefix/exact matches.
+ * Identify standalone ingredients, condiments, dressings, or add-ons so complete meals
+ * and primary dishes appear first in browsing and search results.
+ */
+export function isStandaloneAddon(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (item.isCustomizable) return false;
+  const name = String(item.name ?? '').trim();
+  if (!name) return false;
+  if (STANDALONE_ADDON_RE.test(name)) return true;
+  if (/^(add|extra|side|single slice of)\s+/i.test(name)) return true;
+  return false;
+}
+
+/**
+ * Rank food items so complete meals and items with nutritional information appear ahead
+ * of standalone ingredients/add-ons and items without nutritional information.
  */
 export function rankSearchItems(items, query = '') {
   const list = Array.isArray(items) ? [...items] : [];
@@ -369,6 +385,10 @@ export function rankSearchItems(items, query = '') {
     const bHasNutr = hasNutritionInfo(b) ? 1 : 0;
     if (aHasNutr !== bHasNutr) return bHasNutr - aHasNutr;
 
+    const aAddon = isStandaloneAddon(a) ? 1 : 0;
+    const bAddon = isStandaloneAddon(b) ? 1 : 0;
+    if (aAddon !== bAddon) return aAddon - bAddon;
+
     const aScore = matchScore(a);
     const bScore = matchScore(b);
     if (aScore !== bScore) return bScore - aScore;
@@ -382,6 +402,24 @@ export function rankSearchItems(items, query = '') {
       sensitivity: 'base',
     });
   });
+}
+
+export function foodItemLink(itemId, { locationId = '', from = '', diningId = '' } = {}) {
+  const params = new URLSearchParams();
+  if (itemId) params.set('item', String(itemId));
+  if (locationId) params.set('location', String(locationId));
+  if (from) params.set('from', String(from));
+  if (diningId) params.set('diningId', String(diningId));
+  return `food-item.html?${params.toString()}`;
+}
+
+export function foodCatalogLink({ location = '', station = '', q = '' } = {}) {
+  const params = new URLSearchParams();
+  if (location) params.set('location', String(location));
+  if (station) params.set('station', String(station));
+  if (q) params.set('q', String(q));
+  const qs = params.toString();
+  return qs ? `food-catalog.html?${qs}` : 'food-catalog.html';
 }
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });

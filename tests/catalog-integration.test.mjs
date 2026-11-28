@@ -12,13 +12,16 @@ import {
   buildNutritionFactsModel,
   catalogErrorMessage,
   createDefaultSelectionsState,
+  foodCatalogLink,
   foodItemActionLabel,
+  foodItemLink,
   formatAllergenName,
   formatCatalogPrice,
   hasNutritionInfo,
   isCatalogNotFoundError,
   isCatalogUnauthorizedError,
   isDietaryPreferenceKey,
+  isStandaloneAddon,
   parseScrapedAllergensAndDietary,
   rankSearchItems,
   splitLocationStations,
@@ -695,15 +698,29 @@ test('stations split cleanly, search prioritizes nutrition-backed items, and act
   assert.equal(additionalSections.length, 1);
 
   const scrapedChip = { id: 'ttu-1', name: 'Apple Chips', isCustomizable: false, nutritionSummary: null };
+  const addonSauce = { id: 'nix-addon', name: 'Side of Ranch Dressing', isCustomizable: false, nutritionSummary: { calories: 110 } };
   const staticFries = { id: 'nix-1', name: 'Zesty Fries', isCustomizable: false, nutritionSummary: { calories: 320 } };
   const customBurger = { id: 'nix-2', name: 'Classic Burger', isCustomizable: true, nutritionSummary: { calories: 550 } };
 
   assert.equal(hasNutritionInfo(scrapedChip), false);
   assert.equal(hasNutritionInfo(staticFries), true);
+  assert.equal(isStandaloneAddon(addonSauce), true);
+  assert.equal(isStandaloneAddon(customBurger), false);
   assert.equal(foodItemActionLabel(customBurger), 'Customize & Nutrition');
   assert.equal(foodItemActionLabel(staticFries), 'Nutrition Facts');
   assert.equal(foodItemActionLabel(scrapedChip), 'View Item Details');
 
-  const ranked = rankSearchItems([scrapedChip, staticFries, customBurger], '');
-  assert.deepEqual(ranked.map(i => i.id), ['nix-2', 'nix-1', 'ttu-1']);
+  // Complete meals & nutrition-backed dishes come before standalone add-ons and items without nutrition
+  const ranked = rankSearchItems([scrapedChip, addonSauce, staticFries, customBurger], '');
+  assert.deepEqual(ranked.map(i => i.id), ['nix-2', 'nix-1', 'nix-addon', 'ttu-1']);
+
+  // Direct food item and catalog deep links
+  assert.equal(
+    foodItemLink('100', { locationId: 'raider-exchange', from: 'catalog' }),
+    'food-item.html?item=100&location=raider-exchange&from=catalog',
+  );
+  assert.equal(
+    foodCatalogLink({ location: 'the-market', q: 'burger' }),
+    'food-catalog.html?location=the-market&q=burger',
+  );
 });

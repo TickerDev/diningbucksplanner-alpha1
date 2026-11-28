@@ -1,14 +1,13 @@
 import {
   catalogErrorMessage,
-  diningAvailability,
   diningClient,
   diningInfoLink,
-  diningResource,
+  foodCatalogLink,
   foodItemActionLabel,
+  foodItemLink,
   formatAllergenName,
   formatCatalogPrice,
   formatDietaryFilterLabel,
-  hasNutritionInfo,
   isCatalogNotFoundError,
   isCatalogUnauthorizedError,
   isDietaryPreferenceKey,
@@ -17,8 +16,9 @@ import {
   splitLocationStations,
 } from '../js/dining-data.js';
 
-const PAGE_SIZE = 24;
-const SEARCH_FETCH_LIMIT = 200;
+const PAGE_SIZE = 30;
+const VIEW_STATE_KEY = 'dining-food-catalog-view-v1';
+const VIEW_STATE_TTL_MS = 15 * 60 * 1000;
 
 function formatItemMetaLine(item) {
   const parts = [];
@@ -32,11 +32,6 @@ function formatItemMetaLine(item) {
     parts.push('Nutrition info not listed');
   }
 
-  if (item.isCustomizable) {
-    parts.push('Customizable');
-  }
-
-  // Include dietary labels extracted cleanly (never shown under allergens)
   const parsed = parseScrapedAllergensAndDietary(item.allergensText ?? '', item.dietary ?? null);
   for (const label of parsed.dietaryLabels) {
     parts.push(label);
@@ -61,138 +56,445 @@ function formatItemAllergenSummary(item) {
   return '';
 }
 
-function toMenuRow(item, locationNameById) {
-  const priceText = formatCatalogPrice(item);
-  const locationsLine = Array.isArray(item.locations) && item.locations.length
-    ? item.locations.map(id => locationNameById.get(id) ?? id).join(' · ')
-    : '';
-  return {
-    id: item.id,
-    name: item.name,
-    hasPrice: priceText !== 'Price not listed',
-    priceText,
-    metaLine: formatItemMetaLine(item),
-    allergenSummary: formatItemAllergenSummary(item),
-    locationsLine,
-    actionLabel: foodItemActionLabel(item),
-  };
-}
-
 function cleanCampusWideTitle(name) {
   return String(name ?? '').replace(/^Campus Wide\s*-\s*/i, '').trim() || name;
 }
 
-export default ({ props, state, resource, onCleanup }) => {
-  const urlParams = new URLSearchParams(location.search);
-  const scopedLocationParam = urlParams.get('location') ?? '';
-  const initialItemParam = urlParams.get('item') ?? '';
+function readStoredViewState(expectedFilterKey) {
+  try {
+    const raw = sessionStorage.getItem(VIEW_STATE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || parsed.filterKey !== expectedFilterKey) return null;
+    if (!Number.isFinite(parsed.savedAt) || Date.now() - parsed.savedAt > VIEW_STATE_TTL_MS) return null;
+    if (!Array.isArray(parsed.items)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
 
-  state.searchInput = '';
-  state.searchQuery = '';
-  state.selectedLocationId = '';
-  state.selectedStationId = '';
-  state.nutritionOnly = false;
-  state.customizableOnly = false;
-  state.pricedOnly = false;
-  state.excludedAllergens = [];
-  state.pageIndex = 0;
-  state.selectedItemId = initialItemParam;
+function writeStoredViewState(payload) {
+  try {
+    sessionStorage.setItem(VIEW_STATE_KEY, JSON.stringify({ ...payload, savedAt: Date.now() }));
+  } catch {
+    // Ignore storage quota or private-mode errors.
+  }
+}
+
+export default ({ props, state, resource, effect, onMount, onCleanup, refs }) => {
+  const urlParams = new URLSearchParams(location.search);
+  const isScopedInitial = props.scoped === 'true' || props.scoped === true || Boolean(props.locationid);
+  const scopedLocationParam = urlParams.get('location') ?? '';
+
+  // Initialize filters from URL params on food-catalog.html so shared URLs and Back navigation stay exact.
+  const initialQuery = isScopedInitial ? '' : (urlParams.get('q') ?? '');
+  const initialLocation = isScopedInitial ? '' : (urlParams.get('location') ?? '');
+  const initialStation = isScopedInitial ? '' : (urlParams.get('station') ?? '');
+  const initialExclude = isScopedInitial
+    ? []
+    : (urlParams.get('exclude') ?? '').split(',').map(s => s.trim()).filter(Boolean);
+
+  state.searchInput = initialQuery;
+  state.searchQuery = initialQuery.trim();
+  state.selectedLocationId = initialLocation;
+  state.selectedStationId = initialStation;
+  state.nutritionOnly = !isScopedInitial && urlParams.get('nutrition') === '1';
+  state.customizableOnly = !isScopedInitial && urlParams.get('customizable') === '1';
+  state.pricedOnly = !isScopedInitial && urlParams.get('priced') === '1';
+  state.excludedAllergens = initialExclude;
+  state.sidebarOpen = typeof matchMedia === 'function' ? matchMedia('(min-width: 860px)').matches : true;
+
+  // Incremental server-paginated feed state (never loads all 1,199 items at once)
+  state.feedItems = [];
+  state.feedTotal = null;
+  state.feedLoading = false;
+  state.feedHasMore = true;
+  state.feedError = '';
 
   let searchTimer = null;
-  onCleanup(() => {
-    clearTimeout(searchTimer);
-  });
+  let activeController = null;
+  let feedSeq = 0;
+  let activeFilterKey = '';
+  let seenIds = new Set();
+  let phase = 'nutritionix';
+  let nixOffset = 0;
+  let nixTotal = null;
+  let ttuOffset = 0;
+  let ttuTotal = null;
+  let pendingScrollRestore = null;
+  let sentinelObserver = null;
 
   const isScopedMode = () => props.scoped === 'true' || props.scoped === true || Boolean(props.locationid);
   const resolveScopedId = () => props.locationid || scopedLocationParam;
 
-  // Fetch campus dining metadata so location cards reuse existing TTU venue photography and live status.
-  const dining = diningResource(resource);
-
-  // Catalog overview (locations, stations, available allergen/dietary keys)
   const catalogResource = resource(
     () => true,
     (_, { signal }) => diningClient().getCatalog({ signal }),
     { initialValue: null, onError() {} },
   );
 
-  // Selected location detail (stations & items)
   const locationDetailResource = resource(
-    () => {
-      if (isScopedMode()) return resolveScopedId() || null;
-      return state.selectedLocationId || null;
-    },
+    () => (isScopedMode() ? resolveScopedId() || null : null),
     (locId, { signal }) => (locId ? diningClient().getCatalogLocation(locId, { signal }) : null),
     { initialValue: null, onError() {} },
   );
 
-  // Ranked search/filter resource: fetches nutrition-backed items first, then additional menu items
-  // so general food search always prioritizes items with nutritional information.
-  const searchResource = resource(
-    () => {
-      const scoped = isScopedMode();
-      const loc = scoped ? resolveScopedId() : state.selectedLocationId;
-      const hasFilters = Boolean(
+  function buildCurrentFilterKey() {
+    const scoped = isScopedMode();
+    return JSON.stringify({
+      scoped,
+      location: scoped ? resolveScopedId() : state.selectedLocationId,
+      station: state.selectedStationId,
+      q: state.searchQuery,
+      nutritionOnly: state.nutritionOnly,
+      customizableOnly: state.customizableOnly,
+      pricedOnly: state.pricedOnly,
+      excludedAllergens: [...state.excludedAllergens].sort(),
+    });
+  }
+
+  function syncUrlFromState() {
+    if (isScopedMode()) return;
+    try {
+      const next = new URL(location.href);
+      const setOrDelete = (key, val) => {
+        if (val) next.searchParams.set(key, val);
+        else next.searchParams.delete(key);
+      };
+      setOrDelete('q', state.searchQuery);
+      setOrDelete('location', state.selectedLocationId);
+      setOrDelete('station', state.selectedStationId);
+      setOrDelete('nutrition', state.nutritionOnly ? '1' : '');
+      setOrDelete('customizable', state.customizableOnly ? '1' : '');
+      setOrDelete('priced', state.pricedOnly ? '1' : '');
+      setOrDelete('exclude', state.excludedAllergens.length ? state.excludedAllergens.join(',') : '');
+      if (next.href !== location.href) {
+        history.replaceState(null, '', next.href);
+      }
+    } catch {
+      // Ignore history API restrictions.
+    }
+  }
+
+  function saveSnapshot() {
+    if (isScopedMode() || !activeFilterKey) return;
+    writeStoredViewState({
+      catalogUrl: location.href,
+      filterKey: activeFilterKey,
+      items: Plain.toRaw(state.feedItems),
+      phase,
+      nixOffset,
+      nixTotal,
+      ttuOffset,
+      ttuTotal,
+      feedTotal: state.feedTotal,
+      feedHasMore: state.feedHasMore,
+      scrollY: typeof window !== 'undefined' ? window.scrollY : 0,
+    });
+  }
+
+  function abortInFlight() {
+    if (activeController) {
+      activeController.abort();
+      activeController = null;
+    }
+  }
+
+  function wantsNutritionOnlyPhase() {
+    return Boolean(
+      state.nutritionOnly ||
+      state.customizableOnly ||
+      state.excludedAllergens.length > 0,
+    );
+  }
+
+  function updateFeedTotal() {
+    if (wantsNutritionOnlyPhase()) {
+      state.feedTotal = nixTotal;
+    } else if (nixTotal !== null && ttuTotal !== null) {
+      state.feedTotal = nixTotal + ttuTotal;
+    } else if (nixTotal !== null) {
+      state.feedTotal = nixTotal;
+    }
+  }
+
+  function loadNextPage() {
+    if (state.feedLoading || !state.feedHasMore) return;
+    const scoped = isScopedMode();
+    if (scoped) {
+      const hasScopedFilter = Boolean(
         state.searchQuery ||
-        state.selectedStationId ||
         state.nutritionOnly ||
         state.customizableOnly ||
         state.pricedOnly ||
         state.excludedAllergens.length > 0,
       );
+      if (!hasScopedFilter) return;
+    }
 
-      if (!hasFilters) return null;
+    const requestSeq = ++feedSeq;
+    abortInFlight();
+    const controller = new AbortController();
+    activeController = controller;
+    state.feedLoading = true;
+    state.feedError = '';
 
-      return JSON.stringify({
-        location: loc || undefined,
-        station: state.selectedStationId || undefined,
-        nutritionOnly: state.nutritionOnly,
-        customizable: state.customizableOnly ? true : undefined,
-        priced: state.pricedOnly ? true : undefined,
-        q: state.searchQuery || undefined,
-        excludeAllergens: state.excludedAllergens.length ? state.excludedAllergens : undefined,
-      });
-    },
-    async (serialized, { signal }) => {
-      if (!serialized) return null;
-      const query = JSON.parse(serialized);
+    const activeLoc = scoped ? resolveScopedId() : state.selectedLocationId;
+    const sharedParams = {
+      location: activeLoc || undefined,
+      station: state.selectedStationId || undefined,
+      customizable: state.customizableOnly ? true : undefined,
+      priced: state.pricedOnly ? true : undefined,
+      q: state.searchQuery || undefined,
+      excludeAllergens: state.excludedAllergens.length ? [...state.excludedAllergens] : undefined,
+      limit: PAGE_SIZE,
+    };
+
+    const runFetch = async () => {
       const api = diningClient();
-      const sharedParams = {
-        location: query.location,
-        station: query.station,
-        customizable: query.customizable,
-        priced: query.priced,
-        q: query.q,
-        excludeAllergens: query.excludeAllergens,
-        limit: SEARCH_FETCH_LIMIT,
-        offset: 0,
-      };
+      const onlyNix = wantsNutritionOnlyPhase();
 
-      const wantsOnlyNutrition = Boolean(query.nutritionOnly || query.customizable || query.excludeAllergens?.length);
-      if (wantsOnlyNutrition) {
-        const nix = await api.getCatalogItems({ ...sharedParams, source: 'nutritionix' }, { signal });
-        const ranked = rankSearchItems(nix.items.filter(hasNutritionInfo), query.q);
-        return {
-          items: ranked,
-          total: nix.total,
-          truncated: nix.total > nix.items.length,
-        };
+      // Phase 1: Nutritionix (nutrition-backed items first!)
+      if (phase === 'nutritionix') {
+        const res = await api.getCatalogItems(
+          { ...sharedParams, source: 'nutritionix', offset: nixOffset },
+          { signal: controller.signal },
+        );
+        if (requestSeq !== feedSeq) return;
+        nixTotal = res.total;
+        nixOffset += res.items.length;
+
+        const batch = rankSearchItems(res.items, state.searchQuery);
+        const fresh = [];
+        for (const item of batch) {
+          if (!seenIds.has(item.id)) {
+            seenIds.add(item.id);
+            fresh.push(item);
+          }
+        }
+        if (fresh.length) {
+          state.feedItems = [...state.feedItems, ...fresh];
+        }
+
+        const nixDone = res.items.length < PAGE_SIZE || nixOffset >= nixTotal;
+        if (nixDone) {
+          if (onlyNix) {
+            state.feedHasMore = false;
+            updateFeedTotal();
+            state.feedLoading = false;
+            return;
+          }
+          phase = 'ttu-menu';
+          // If Phase 1 returned zero items (e.g., query only matches scraped items), immediately fetch first Phase 2 page.
+          if (fresh.length === 0) {
+            const res2 = await api.getCatalogItems(
+              { ...sharedParams, source: 'ttu-menu', offset: ttuOffset },
+              { signal: controller.signal },
+            );
+            if (requestSeq !== feedSeq) return;
+            ttuTotal = res2.total;
+            ttuOffset += res2.items.length;
+            const batch2 = rankSearchItems(res2.items, state.searchQuery);
+            const fresh2 = [];
+            for (const item of batch2) {
+              if (!seenIds.has(item.id)) {
+                seenIds.add(item.id);
+                fresh2.push(item);
+              }
+            }
+            if (fresh2.length) {
+              state.feedItems = [...state.feedItems, ...fresh2];
+            }
+            state.feedHasMore = res2.items.length === PAGE_SIZE && ttuOffset < ttuTotal;
+            updateFeedTotal();
+            state.feedLoading = false;
+            return;
+          }
+        }
+
+        state.feedHasMore = !nixDone || !onlyNix;
+        updateFeedTotal();
+        state.feedLoading = false;
+        return;
       }
 
-      const [nix, ttu] = await Promise.all([
-        api.getCatalogItems({ ...sharedParams, source: 'nutritionix' }, { signal }),
-        api.getCatalogItems({ ...sharedParams, source: 'ttu-menu' }, { signal }),
-      ]);
+      // Phase 2: Additional TTU menu items (loaded only after nutrition-backed items)
+      const res2 = await api.getCatalogItems(
+        { ...sharedParams, source: 'ttu-menu', offset: ttuOffset },
+        { signal: controller.signal },
+      );
+      if (requestSeq !== feedSeq) return;
+      ttuTotal = res2.total;
+      ttuOffset += res2.items.length;
 
-      const combined = rankSearchItems([...nix.items, ...ttu.items], query.q);
-      return {
-        items: combined,
-        total: nix.total + ttu.total,
-        truncated: nix.total > nix.items.length || ttu.total > ttu.items.length,
-      };
-    },
-    { initialValue: null, onError() {} },
-  );
+      const batch2 = rankSearchItems(res2.items, state.searchQuery);
+      const fresh2 = [];
+      for (const item of batch2) {
+        if (!seenIds.has(item.id)) {
+          seenIds.add(item.id);
+          fresh2.push(item);
+        }
+      }
+      if (fresh2.length) {
+        state.feedItems = [...state.feedItems, ...fresh2];
+      }
+      state.feedHasMore = res2.items.length === PAGE_SIZE && ttuOffset < ttuTotal;
+      updateFeedTotal();
+      state.feedLoading = false;
+    };
+
+    runFetch().catch(error => {
+      if (error?.name === 'AbortError' || requestSeq !== feedSeq) return;
+      state.feedLoading = false;
+      state.feedError = catalogErrorMessage(error, 'Could not load campus food items.');
+    });
+  }
+
+  function resetAndLoadFeed(allowRestore = false) {
+    const nextKey = buildCurrentFilterKey();
+    if (nextKey === activeFilterKey && state.feedItems.length > 0 && !state.feedError) return;
+
+    abortInFlight();
+    feedSeq++;
+    activeFilterKey = nextKey;
+    syncUrlFromState();
+
+    // Restore exact items & scroll position when returning from food-item.html
+    if (allowRestore && !isScopedMode()) {
+      const saved = readStoredViewState(nextKey);
+      if (saved) {
+        state.feedItems = saved.items;
+        seenIds = new Set(saved.items.map(i => i.id));
+        phase = saved.phase || 'nutritionix';
+        nixOffset = Number.isInteger(saved.nixOffset) ? saved.nixOffset : saved.items.length;
+        nixTotal = saved.nixTotal ?? null;
+        ttuOffset = Number.isInteger(saved.ttuOffset) ? saved.ttuOffset : 0;
+        ttuTotal = saved.ttuTotal ?? null;
+        state.feedTotal = saved.feedTotal ?? null;
+        state.feedHasMore = Boolean(saved.feedHasMore);
+        state.feedLoading = false;
+        state.feedError = '';
+        pendingScrollRestore = Number.isFinite(saved.scrollY) ? saved.scrollY : null;
+        if (pendingScrollRestore !== null) {
+          Plain.nextTick().then(() => {
+            if (pendingScrollRestore !== null) {
+              window.scrollTo(0, pendingScrollRestore);
+              pendingScrollRestore = null;
+            }
+          });
+        }
+        return;
+      }
+    }
+
+    state.feedItems = [];
+    seenIds = new Set();
+    phase = 'nutritionix';
+    nixOffset = 0;
+    nixTotal = null;
+    ttuOffset = 0;
+    ttuTotal = null;
+    state.feedTotal = null;
+    state.feedHasMore = true;
+    state.feedLoading = false;
+    state.feedError = '';
+
+    loadNextPage();
+  }
+
+  // React to catalog availability & filter changes (synchronous effect)
+  let firstLoad = true;
+  effect(() => {
+    const available = isScopedMode()
+      ? Boolean(locationDetailResource.value)
+      : Boolean(catalogResource.value);
+    if (!available) return;
+
+    // Read reactive dependencies explicitly so Plain tracks every filter change
+    const _deps = [
+      state.searchQuery,
+      state.selectedLocationId,
+      state.selectedStationId,
+      state.nutritionOnly,
+      state.customizableOnly,
+      state.pricedOnly,
+      state.excludedAllergens.join(','),
+    ];
+    void _deps;
+
+    const shouldRestore = firstLoad;
+    firstLoad = false;
+    resetAndLoadFeed(shouldRestore);
+  });
+
+  // Observe load sentinel whenever it mounts in the DOM
+  effect(() => {
+    const sentinel = refs.loadSentinel;
+    if (sentinelObserver) {
+      sentinelObserver.disconnect();
+      sentinelObserver = null;
+    }
+    if (!sentinel || typeof IntersectionObserver === 'undefined') return;
+    sentinelObserver = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) {
+        loadNextPage();
+      }
+    }, { rootMargin: '280px 0px' });
+    sentinelObserver.observe(sentinel);
+  });
+
+  onMount(() => {
+    const onPageHide = () => saveSnapshot();
+    const onDocClick = (event) => {
+      const pop = refs.filterPopover;
+      if (pop?.open && !pop.contains(event.target)) {
+        pop.open = false;
+      }
+    };
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape' && refs.filterPopover?.open) {
+        refs.filterPopover.open = false;
+        refs.filterPopover.querySelector('summary')?.focus();
+      }
+    };
+    window.addEventListener('pagehide', onPageHide);
+    document.addEventListener('click', onDocClick);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      document.removeEventListener('click', onDocClick);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  });
+
+  onCleanup(() => {
+    clearTimeout(searchTimer);
+    abortInFlight();
+    if (sentinelObserver) {
+      sentinelObserver.disconnect();
+      sentinelObserver = null;
+    }
+  });
+
+  function formatRow(item, locationNameById, linkContext) {
+    const priceText = formatCatalogPrice(item);
+    const locationsLine = Array.isArray(item.locations) && item.locations.length
+      ? item.locations.map(id => locationNameById.get(id) ?? id).join(' · ')
+      : '';
+    return {
+      id: item.id,
+      name: item.name,
+      isCustomizable: Boolean(item.isCustomizable),
+      hasPrice: priceText !== 'Price not listed',
+      priceText,
+      metaLine: formatItemMetaLine(item),
+      allergenSummary: formatItemAllergenSummary(item),
+      locationsLine,
+      actionLabel: foodItemActionLabel(item),
+      href: foodItemLink(item.id, linkContext),
+    };
+  }
 
   return {
     props: {
@@ -200,25 +502,12 @@ export default ({ props, state, resource, onCleanup }) => {
       locationid: { type: 'string', default: '' },
     },
     state: {
-      dining,
       catalogResource,
       locationDetailResource,
-      searchResource,
     },
     computed: {
       isScoped() {
         return isScopedMode();
-      },
-      effectiveLocationId() {
-        return this.isScoped ? resolveScopedId() : this.selectedLocationId;
-      },
-      sectionHeading() {
-        return this.isScoped ? 'Menu & Nutrition Calculator' : 'Explore Campus Menus & Nutrition';
-      },
-      sectionSubtitle() {
-        return this.isScoped
-          ? 'Browse dining stations, check FDA Nutrition Facts, customize ingredients, and add meals to your Planner.'
-          : 'Pick a dining hall to browse by station, or search across campus for menus, Nutrition Facts, and customizable meals.';
       },
       primaryError() {
         if (this.isScoped) {
@@ -249,13 +538,6 @@ export default ({ props, state, resource, onCleanup }) => {
         if (this.isScoped) return Boolean(this.locationDetailResource.value);
         return Boolean(this.catalogResource.value);
       },
-      diningById() {
-        const map = new Map();
-        for (const loc of this.dining.value?.locations ?? []) {
-          map.set(loc.id, loc);
-        }
-        return map;
-      },
       locationNameById() {
         const map = new Map();
         for (const loc of this.catalogResource.value?.locations ?? []) {
@@ -267,88 +549,52 @@ export default ({ props, state, resource, onCleanup }) => {
         if (this.isScoped) return this.locationDetailResource.value?.name ?? '';
         return this.locationNameById.get(this.selectedLocationId) ?? '';
       },
-      physicalLocationCards() {
-        const diningMap = this.diningById;
+      activeLocationLabel() {
+        return this.selectedLocationName || 'All Locations';
+      },
+      searchPlaceholder() {
+        return this.selectedLocationName
+          ? `Search dishes at ${this.selectedLocationName}…`
+          : 'Search burgers, salads, coffee, or campus dishes…';
+      },
+      fullCatalogHref() {
+        const detail = this.locationDetailResource.value;
+        return detail?.id ? foodCatalogLink({ location: detail.id }) : 'food-catalog.html';
+      },
+      physicalLocations() {
         return (this.catalogResource.value?.locations ?? [])
           .filter(loc => loc.scope !== 'campus-wide')
           .map(loc => {
-            const matchedDining = (loc.diningLocationIds ?? [])
-              .map(id => diningMap.get(id))
-              .find(Boolean) ?? null;
-            const { diningStations } = splitLocationStations(loc.stations);
-            const stationCount = diningStations.length;
-            const stationLabel = stationCount === 1 ? '1 dining station' : `${stationCount} dining stations`;
+            const { diningStations, additionalSections } = splitLocationStations(loc.stations);
+            const count = diningStations.length;
             return {
               id: loc.id,
               name: loc.name,
-              building: loc.building || matchedDining?.building || '',
-              image: matchedDining?.images?.[0] ?? null,
-              status: matchedDining ? diningAvailability(matchedDining) : null,
-              stationSummary: stationCount > 0 ? `${stationLabel} · ${loc.itemCount} items` : `${loc.itemCount} menu items`,
+              diningLocationIds: loc.diningLocationIds ?? [],
+              stationCountLabel: count === 1 ? '1 station' : `${count} stations`,
+              diningStations,
+              additionalSections,
             };
           });
       },
-      campusWideCards() {
+      campusWideLocations() {
         return (this.catalogResource.value?.locations ?? [])
           .filter(loc => loc.scope === 'campus-wide')
-          .map(loc => ({
-            id: loc.id,
-            displayName: cleanCampusWideTitle(loc.name),
-            stationSummary: `${loc.itemCount} items`,
-          }));
-      },
-      selectedLocationMeta() {
-        const detail = this.activeLocationDetail;
-        if (!detail) return null;
-        const diningMap = this.diningById;
-        return (detail.diningLocationIds ?? []).map(id => diningMap.get(id)).find(Boolean) ?? null;
-      },
-      selectedLocationPhoto() {
-        return this.selectedLocationMeta?.images?.[0] ?? null;
+          .map(loc => {
+            const { diningStations } = splitLocationStations(loc.stations);
+            return {
+              id: loc.id,
+              displayName: cleanCampusWideTitle(loc.name),
+              itemCount: loc.itemCount,
+              diningStations,
+            };
+          });
       },
       selectedLocationHoursHref() {
-        const id = this.selectedLocationMeta?.id;
-        return id ? diningInfoLink(id) : '';
-      },
-      selectedLocationSummaryLine() {
-        const detail = this.activeLocationDetail;
-        if (!detail) return '';
-        const { diningStations, additionalSections } = splitLocationStations(detail.stations);
-        const parts = [];
-        if (detail.building) parts.push(detail.building);
-        if (diningStations.length) {
-          parts.push(diningStations.length === 1 ? '1 dining station' : `${diningStations.length} dining stations`);
-        }
-        if (additionalSections.length) {
-          parts.push(
-            additionalSections.length === 1
-              ? '1 additional menu section'
-              : `${additionalSections.length} additional menu sections`,
-          );
-        }
-        return parts.join(' · ');
-      },
-      activeStationsSource() {
-        if (this.isScoped) return this.locationDetailResource.value?.stations ?? [];
+        if (this.isScoped || !this.selectedLocationId) return '';
         const loc = (this.catalogResource.value?.locations ?? []).find(l => l.id === this.selectedLocationId);
-        return loc?.stations ?? [];
-      },
-      showStationPicker() {
-        return Boolean(this.effectiveLocationId) && this.activeStationsSource.length > 0;
-      },
-      diningStationOptions() {
-        const { diningStations } = splitLocationStations(this.activeStationsSource);
-        return diningStations.map(st => ({
-          id: st.id,
-          optionLabel: `${st.name} (${st.itemCount})`,
-        }));
-      },
-      additionalSectionOptions() {
-        const { additionalSections } = splitLocationStations(this.activeStationsSource);
-        return additionalSections.map(st => ({
-          id: st.id,
-          optionLabel: `${st.name} (${st.itemCount})`,
-        }));
+        const diningId = loc?.diningLocationIds?.[0];
+        return diningId ? diningInfoLink(diningId) : '';
       },
       trueAllergenOptions() {
         const list = this.catalogResource.value?.availableAllergens ?? [];
@@ -362,97 +608,118 @@ export default ({ props, state, resource, onCleanup }) => {
           .filter(isDietaryPreferenceKey)
           .map(key => ({ key, label: formatDietaryFilterLabel(key) }));
       },
-      hasActiveFilters() {
-        return Boolean(
+      activeFilterCount() {
+        return (
+          (this.nutritionOnly ? 1 : 0) +
+          (this.customizableOnly ? 1 : 0) +
+          (this.pricedOnly ? 1 : 0) +
+          this.excludedAllergens.length
+        );
+      },
+      activeChips() {
+        const chips = [];
+        if (!this.isScoped && this.selectedLocationId) {
+          chips.push({
+            id: `loc-${this.selectedLocationId}`,
+            kind: 'location',
+            value: this.selectedLocationId,
+            label: this.selectedLocationName || this.selectedLocationId,
+          });
+        }
+        if (this.selectedStationId) {
+          const allLocs = this.catalogResource.value?.locations ?? [];
+          let stName = this.selectedStationId;
+          for (const loc of allLocs) {
+            const found = (loc.stations ?? []).find(s => s.id === this.selectedStationId);
+            if (found) {
+              stName = found.name;
+              break;
+            }
+          }
+          chips.push({ id: `st-${this.selectedStationId}`, kind: 'station', value: this.selectedStationId, label: stName });
+        }
+        if (this.nutritionOnly) chips.push({ id: 'opt-nutrition', kind: 'nutritionOnly', value: '', label: 'With nutrition info' });
+        if (this.customizableOnly) chips.push({ id: 'opt-custom', kind: 'customizableOnly', value: '', label: 'Customizable' });
+        if (this.pricedOnly) chips.push({ id: 'opt-priced', kind: 'pricedOnly', value: '', label: 'With listed prices' });
+        for (const key of this.excludedAllergens) {
+          const label = isDietaryPreferenceKey(key)
+            ? formatDietaryFilterLabel(key)
+            : `Avoid ${formatAllergenName(key)}`;
+          chips.push({ id: `ex-${key}`, kind: 'exclude', value: key, label });
+        }
+        return chips;
+      },
+      isScopedSearchActive() {
+        return this.isScoped && Boolean(
           this.searchQuery ||
-          this.selectedStationId ||
           this.nutritionOnly ||
           this.customizableOnly ||
           this.pricedOnly ||
           this.excludedAllergens.length > 0,
         );
       },
-      isSearchMode() {
-        return this.hasActiveFilters;
+      feedRows() {
+        const map = this.locationNameById;
+        const linkContext = this.isScoped
+          ? {
+              locationId: this.locationDetailResource.value?.id ?? '',
+              from: 'location',
+              diningId: resolveScopedId(),
+            }
+          : {
+              locationId: this.selectedLocationId,
+              from: 'catalog',
+            };
+        return this.feedItems.map(item => formatRow(item, map, linkContext));
       },
-      isStationBrowseMode() {
-        return !this.hasActiveFilters && Boolean(this.effectiveLocationId);
+      resultsStatusLine() {
+        if (this.feedLoading && this.feedRows.length === 0) {
+          return 'Loading food items…';
+        }
+        const count = this.feedRows.length;
+        if (count === 0) return 'No matching food items.';
+        const scopeLabel = this.selectedLocationName ? ` at ${this.selectedLocationName}` : '';
+        if (this.feedHasMore) {
+          return `Showing ${count} items${scopeLabel} · Meals with Nutrition Facts shown first`;
+        }
+        return count === 1
+          ? `1 item${scopeLabel}`
+          : `${count} items${scopeLabel}`;
       },
-      isLocationDirectoryMode() {
-        return !this.hasActiveFilters && !this.effectiveLocationId;
-      },
-      activeLocationDetail() {
-        return this.locationDetailResource.value ?? null;
-      },
-      directItemRows() {
-        const detail = this.activeLocationDetail;
+      scopedDirectRows() {
+        const detail = this.locationDetailResource.value;
         if (!detail || !Array.isArray(detail.directItems)) return [];
         const map = this.locationNameById;
-        return detail.directItems.map(item => toMenuRow(item, map));
+        const ctx = { locationId: detail.id, from: 'location', diningId: resolveScopedId() };
+        return rankSearchItems(detail.directItems).map(item => formatRow(item, map, ctx));
       },
-      diningStationViews() {
-        const detail = this.activeLocationDetail;
+      scopedDiningStations() {
+        const detail = this.locationDetailResource.value;
         if (!detail || !Array.isArray(detail.stations)) return [];
         const { diningStations } = splitLocationStations(detail.stations);
         const map = this.locationNameById;
+        const ctx = { locationId: detail.id, from: 'location', diningId: resolveScopedId() };
         return diningStations.map((station, index) => ({
           id: station.id,
           name: station.name,
           description: station.description,
           itemCount: station.itemCount,
           defaultOpen: index < 2,
-          items: (station.items ?? []).map(item => toMenuRow(item, map)),
+          items: rankSearchItems(station.items ?? []).map(item => formatRow(item, map, ctx)),
         }));
       },
-      additionalSectionViews() {
-        const detail = this.activeLocationDetail;
+      scopedAdditionalSections() {
+        const detail = this.locationDetailResource.value;
         if (!detail || !Array.isArray(detail.stations)) return [];
         const { additionalSections } = splitLocationStations(detail.stations);
         const map = this.locationNameById;
+        const ctx = { locationId: detail.id, from: 'location', diningId: resolveScopedId() };
         return additionalSections.map(section => ({
           id: section.id,
           name: section.name,
           itemCount: section.itemCount,
-          items: (section.items ?? []).map(item => toMenuRow(item, map)),
+          items: rankSearchItems(section.items ?? []).map(item => formatRow(item, map, ctx)),
         }));
-      },
-      locationErrorMessage() {
-        return catalogErrorMessage(this.locationDetailResource.error, 'Could not load menu items for this location.');
-      },
-      itemsErrorMessage() {
-        return catalogErrorMessage(this.searchResource.error, 'Could not search campus menus.');
-      },
-      allRankedSearchRows() {
-        const items = this.searchResource.value?.items ?? [];
-        const map = this.locationNameById;
-        return items.map(item => toMenuRow(item, map));
-      },
-      pagedSearchRows() {
-        const start = this.pageIndex * PAGE_SIZE;
-        return this.allRankedSearchRows.slice(start, start + PAGE_SIZE);
-      },
-      searchResultsSummary() {
-        const data = this.searchResource.value;
-        if (!data) return this.searchResource.pending ? 'Searching campus menus…' : '';
-        const count = data.items.length;
-        if (count === 0) return 'No matching items found.';
-        const start = this.pageIndex * PAGE_SIZE + 1;
-        const end = Math.min(start + PAGE_SIZE - 1, count);
-        const suffix = data.truncated ? ` (showing top ${count} of ${data.total} — narrow your search for more)` : '';
-        return `Showing ${start}–${end} of ${count} matching items, with nutrition-backed items first${suffix}.`;
-      },
-      showPagination() {
-        return this.allRankedSearchRows.length > PAGE_SIZE;
-      },
-      canPrevPage() {
-        return this.pageIndex > 0;
-      },
-      canNextPage() {
-        return (this.pageIndex + 1) * PAGE_SIZE < this.allRankedSearchRows.length;
-      },
-      pageLabel() {
-        const totalPages = Math.max(1, Math.ceil(this.allRankedSearchRows.length / PAGE_SIZE));
-        return `Page ${this.pageIndex + 1} of ${totalPages}`;
       },
     },
     actions: {
@@ -461,60 +728,58 @@ export default ({ props, state, resource, onCleanup }) => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
           this.searchQuery = this.searchInput.trim();
-          this.pageIndex = 0;
         }, 200);
       },
-      pickLocation(locationId) {
+      onFilterChange() {
+        // Reactive effect handles abort + reset automatically.
+      },
+      selectLocation(locationId) {
         this.selectedLocationId = locationId;
         this.selectedStationId = '';
-        this.pageIndex = 0;
       },
-      clearLocation() {
-        this.selectedLocationId = '';
-        this.selectedStationId = '';
-        this.pageIndex = 0;
+      selectStation(stationId) {
+        this.selectedStationId = stationId;
       },
-      resetPage() {
-        this.pageIndex = 0;
+      removeChip(kind, value) {
+        if (kind === 'location') {
+          this.selectedLocationId = '';
+          this.selectedStationId = '';
+        } else if (kind === 'station') {
+          this.selectedStationId = '';
+        } else if (kind === 'nutritionOnly') {
+          this.nutritionOnly = false;
+        } else if (kind === 'customizableOnly') {
+          this.customizableOnly = false;
+        } else if (kind === 'pricedOnly') {
+          this.pricedOnly = false;
+        } else if (kind === 'exclude') {
+          this.excludedAllergens = this.excludedAllergens.filter(item => item !== value);
+        }
       },
-      clearFilters() {
+      clearAllFilters() {
         clearTimeout(searchTimer);
         this.searchInput = '';
         this.searchQuery = '';
+        if (!this.isScoped) this.selectedLocationId = '';
         this.selectedStationId = '';
         this.nutritionOnly = false;
         this.customizableOnly = false;
         this.pricedOnly = false;
         this.excludedAllergens = [];
-        this.pageIndex = 0;
       },
-      hideFailedImage(event) {
-        event.target.hidden = true;
+      loadMore() {
+        loadNextPage();
       },
-      selectItem(itemId) {
-        this.selectedItemId = itemId;
-      },
-      closeItem() {
-        this.selectedItemId = '';
-      },
-      onMealAdded() {},
-      prevPage() {
-        if (this.pageIndex > 0) this.pageIndex -= 1;
-      },
-      nextPage() {
-        if ((this.pageIndex + 1) * PAGE_SIZE < this.allRankedSearchRows.length) {
-          this.pageIndex += 1;
-        }
+      retryFeed() {
+        this.feedError = '';
+        loadNextPage();
       },
       retryCatalog() {
         catalogResource.retry();
         if (this.isScoped) locationDetailResource.retry();
       },
-      retryLocation() {
-        locationDetailResource.retry();
-      },
-      retryItems() {
-        searchResource.retry();
+      rememberViewState() {
+        saveSnapshot();
       },
     },
   };

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="View Nutrition Facts, customize ingredients and portions, inspect reported allergens, and add campus meals to your Dining Bucks Planner." />
+    <title>Food Details | Your Dining Bucks Planner</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/navbar.css" />
+    <link rel="stylesheet" href="css/footer.css" />
+    <link rel="preconnect" href="https://ttudiningapiunofficial.dorelboim.com" crossorigin />
+    <link rel="preload" href="components/navbar.html" as="fetch" crossorigin />
+    <link rel="preload" href="components/meal-customizer.html" as="fetch" crossorigin />
+    <link rel="stylesheet" href="css/food-catalog.css" />
+    <script src="vendor/plain.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </head>
+  <body class="food-item-page">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <navbar-component page="{{currentPage}}"></navbar-component>
+    <main id="main-content" class="food-item-main" tabindex="-1">
+      <meal-customizer-component standalone="true"></meal-customizer-component>
+    </main>
+    <footer-component page="{{currentPage}}"></footer-component>
+  </body>
+</html>

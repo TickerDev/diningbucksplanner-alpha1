@@ -58,8 +58,13 @@ export default ({ resource }) => {
         mapEmbed.searchParams.set('q', mapQuery);
         mapEmbed.searchParams.set('output', 'embed');
 
+        const scheduleDate = location.availability?.date;
+        const exceptions = location.exceptions ?? [];
+        const today = exceptions.find(record => record.date === scheduleDate);
+
         return {
           ...location,
+          today: today ? { ...today, label: hoursLabel(today.hours) } : null,
           description,
           descriptionPreview: preview,
           hasMoreDescription: preview.length < description.length,

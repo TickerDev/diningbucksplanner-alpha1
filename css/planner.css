@@ -16,7 +16,7 @@
 .overall-status-text { font-weight: 750; }
 .planner-workspace { display: grid; grid-template-columns: minmax(0, 3fr) minmax(16rem, 1fr); align-items: start; gap: var(--space-6); }
 .planner-calendar, .day-detail-box { min-width: 0; }
-.day-detail-box { display: grid; gap: var(--space-4); border: 1px solid var(--border); border-radius: 8px; padding: var(--section-inset); }
+.day-detail-box { display: grid; gap: var(--space-4); border: 1px solid var(--border); border-block-start: 4px solid var(--scarlet); padding: var(--section-inset); }
 .detail-header-row, .detail-actions, .overall-budget-wrap { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
 .detail-header-row { align-items: start; flex-direction: column; }
 .detail-heading { font-weight: 800; }
@@ -73,7 +73,7 @@
 .on-budget { background: var(--positive-soft); border-color: var(--positive); }
 .over-budget { background: var(--negative-soft); border-color: var(--negative); }
 @media (prefers-reduced-motion: no-preference) {
-  .calendar-day, .detail-heading time { animation: editorial-in 160ms var(--ease) both; }
+  .calendar-day, .detail-heading time { animation: content-enter 160ms var(--ease) both; }
 }
 @media (max-width: 960px) {
   .planner-workspace { grid-template-columns: minmax(0, 1fr); }

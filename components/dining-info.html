@@ -2,6 +2,9 @@
   <template data-if="props.view === 'location'">
     <a class="dining-back" href="dining-info.html">All dining locations</a>
     <h1 id="dining-heading">((selected ? selected.name : 'Dining Location'))</h1>
+    <template data-if="selected && selected.building">
+      <p class="dining-building">{{selected.building}}</p>
+    </template>
   </template>
   <template data-else>
     <h1 id="dining-heading">Campus Dining Locations</h1>
@@ -66,9 +69,6 @@
         </template>
       </ul>
     </template>
-    <div class="ttu-emblem-wrap">
-      <img src="assets/dbl__T.svg" class="ttu-double-t" alt="Texas Tech Red Raiders Double T logo" width="859" height="1007" />
-    </div>
   </template>
 
   <template data-if="props.view === 'location' && selected">
@@ -192,9 +192,6 @@
             <p><a data-bind:href="selected.page">TTU location information</a></p>
           </template>
         </section>
-        <div class="ttu-emblem-wrap">
-          <img src="assets/dbl__T.svg" class="ttu-double-t" alt="Texas Tech Red Raiders Double T logo" width="859" height="1007" />
-        </div>
       </aside>
     </div>
   </template>

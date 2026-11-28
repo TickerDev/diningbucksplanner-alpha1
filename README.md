@@ -94,7 +94,7 @@ Application and documentation files in the current checkout are shown below. Git
     └── plain.js
 ```
 
-Every page loads the shared Plain runtime and app script and uses the navbar component. Home, Balance, Planner, Dining Info, and location details also use the footer component; Login and Sign Up retain their existing compact layout. Planner-specific native controls live in [js/planner.js](js/planner.js), without duplicate Plain event bindings.
+Every page loads the shared Plain runtime and app script and uses the navbar component. All pages use the shared footer and an independent student-project disclosure. Login and Sign Up retain their compact form layouts. Planner-specific native controls live in [js/planner.js](js/planner.js), without duplicate Plain event bindings.
 
 Shared HTML components and optional sibling JavaScript modules live in `components/`. [js/app.js](js/app.js) initializes Plain, defines navigation, sorts the Home table, and updates the SVG projection. [plain.check.json](plain.check.json) supplies binding metadata for the Plain checker.
 
@@ -104,7 +104,7 @@ Shared HTML components and optional sibling JavaScript modules live in `componen
 - **Plain frontend framework:** the vendored classic runtime [vendor/plain.js](vendor/plain.js) exposes global `Plain`. The included [Plain 0.1.2 guide](vendor/PLAIN.md) documents reactive bindings and HTML component discovery. Component behaviors use JavaScript modules; there is no application build step.
 - **SVG:** the Home spending chart and local interface graphics.
 - **Chart.js 4.5.1:** loaded from jsDelivr by `balance.html` for its sample weekly spending charts.
-- **Manrope font:** served locally with a system sans-serif fallback.
+- **Inter font:** served locally under its SIL Open Font License, with Tahoma and sans-serif fallbacks.
 
 There is no package manifest or dependency installation required to run the app. Internet access is needed for the externally hosted Chart.js library and dining API; Plain is included locally. Preserve [vendor/LICENSE](vendor/LICENSE) and [vendor/THIRD_PARTY_NOTICES.md](vendor/THIRD_PARTY_NOTICES.md) when distributing the original files together.
 

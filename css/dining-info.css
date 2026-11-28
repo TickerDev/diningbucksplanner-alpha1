@@ -1,4 +1,5 @@
 .dining-info > h1 { margin-block-end: var(--space-6); }
+.dining-info > .dining-building { margin-block: calc(-1 * var(--space-4)) var(--space-4); color: var(--dark-gray); font-weight: 650; }
 .dining-layout { display: grid; grid-template-columns: minmax(0, 1.65fr) minmax(0, 1fr); gap: var(--section-gap); align-items: start; }
 .dining-locations-list { list-style: none; margin: 0; padding: 0; }
 .dining-location-item + .dining-location-item { border-block-start: 1px solid var(--border); }
@@ -37,15 +38,12 @@
 .dining-location-media { position: relative; display: grid; place-items: center; aspect-ratio: 16 / 10; background: var(--soft); }
 .dining-location-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .dining-location-figure figcaption { color: var(--muted-strong); font-size: .875rem; margin-block-start: .4rem; }
-.ttu-emblem-wrap { display: grid; justify-items: start; padding-block: .75rem; }
-.dining-col-right section + .ttu-emblem-wrap { border-block-start: 1px solid var(--border); margin-block-start: 1rem; padding-block-start: 1rem; }
-.ttu-double-t { width: 70px; height: auto; }
 .dining-info > button { margin-block-end: var(--space-4); }
 @media (max-width: 760px) { .dining-layout { grid-template-columns: minmax(0, 1fr); } }
 
 .dining-layout { margin-block-start: var(--space-4); }
 @media (prefers-reduced-motion: no-preference) {
-  .dining-hours-card { animation: editorial-in 240ms var(--ease) both; }
+  .dining-hours-card { animation: content-enter 240ms var(--ease) both; }
 }
 
 .dining-description-toggle { white-space: nowrap; }
@@ -71,18 +69,19 @@
 .dining-no-results button { margin-inline-start: var(--space-2); }
 .dining-location-link { transition: background-color var(--motion) var(--ease); }
 .dining-location-link:active { background: var(--accent-soft); }
+.dining-location-link:hover .dining-directory-arrow { transform: translateX(2px); }
 .dining-thumbnail {
   position: relative;
   display: grid;
   place-items: center;
-  flex: 0 0 80px;
-  aspect-ratio: 10 / 7;
+  flex: 0 0 104px;
+  aspect-ratio: 3 / 2;
   overflow: hidden;
   border-radius: var(--control-radius);
   background: var(--soft);
 }
 .dining-thumbnail-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-.dining-directory-arrow { margin-inline-start: auto; }
+.dining-directory-arrow { margin-inline-start: auto; transition: transform var(--motion) var(--ease); }
 .dining-directory-meta { display: flex; flex-wrap: wrap; gap: 4px var(--space-4); font-size: .875rem; }
 .dining-directory-price { color: var(--muted); font-variant-numeric: tabular-nums; }
 .dining-status-current { padding: 4px var(--space-2); background: var(--soft); border-radius: var(--control-radius); }
@@ -91,7 +90,7 @@
 .dining-menu-items li { line-height: 1.6; }
 .dining-menu-items a { margin-block-start: 4px; }
 @media (prefers-reduced-motion: no-preference) {
-  .dining-hours-card details[open] .dining-menu-items { animation: editorial-in 180ms var(--ease) both; }
+  .dining-hours-card details[open] .dining-menu-items { animation: content-enter 180ms var(--ease) both; }
 }
 @media (max-width: 680px) {
   .dining-filters { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }

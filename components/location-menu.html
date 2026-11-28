@@ -1,0 +1,294 @@
+<section class="location-menu" aria-labelledby="location-menu-heading">
+  <nav class="menu-back-nav" aria-label="Return to campus menus">
+    <a class="menu-back-link" href="food-catalog.html">← Explore Campus Menus</a>
+  </nav>
+
+  <template data-if="!requestedLocationId">
+    <div class="catalog-notice" role="status">
+      <p><strong>Select a dining location to view its menu.</strong></p>
+      <a class="button button-primary" href="food-catalog.html">Explore Campus Menus</a>
+    </div>
+  </template>
+
+  <template data-if="isInitialLoading">
+    <p class="resource-status" role="status">Loading menu…</p>
+    <loading-skeleton-component></loading-skeleton-component>
+  </template>
+
+  <template data-if="isUnauthorized">
+    <div class="catalog-notice" role="status">
+      <p><strong>Interactive Menu Temporarily Unavailable</strong></p>
+      <p>{{primaryErrorMessage}}</p>
+      <a class="button" href="dining-info.html">View Dining Locations &amp; Hours</a>
+    </div>
+  </template>
+
+  <template data-if="isNotFound">
+    <div class="catalog-notice" role="status">
+      <p><strong>Menu not found for this dining location.</strong></p>
+      <p>{{primaryErrorMessage}}</p>
+      <a class="button" href="food-catalog.html">Explore Campus Menus</a>
+    </div>
+  </template>
+
+  <template data-if="isGeneralError">
+    <div class="catalog-notice catalog-notice-error" role="alert">
+      <p>{{primaryErrorMessage}}</p>
+      <button type="button" class="button" data-on:click="retry">Try again</button>
+    </div>
+  </template>
+
+  <template data-if="locationDetail">
+    <header class="venue-hero">
+      <template data-if="venuePhoto">
+        <div class="venue-hero-media" aria-hidden="true">
+          <img class="venue-card-photo" data-bind:src="venuePhoto" data-on:error="hideFailedImage" alt="" fetchpriority="high" width="480" height="300" />
+        </div>
+      </template>
+      <div class="venue-hero-body">
+        <h1 id="location-menu-heading">{{displayTitle}}</h1>
+        <div class="venue-hero-meta">
+          <template data-if="venueBuilding">
+            <span class="venue-hero-building">{{venueBuilding}}</span>
+          </template>
+          <template data-if="venueStatus">
+            <span class="dining-status" data-bind:data-status="venueStatus.state">{{venueStatus.label}}</span>
+          </template>
+          <template data-if="venueHoursHref">
+            <a class="venue-hours-link" data-bind:href="venueHoursHref">Hours &amp; map</a>
+          </template>
+        </div>
+        <template data-if="venueDescription">
+          <p class="venue-hero-desc">{{venueDescription}}</p>
+        </template>
+      </div>
+    </header>
+
+    <div class="venue-search-bar" role="search" aria-label="Search menu items at {{displayTitle}}">
+      <label class="sr-only" for="venue-menu-search">Search {{displayTitle}} menu</label>
+      <input id="venue-menu-search" class="control menus-search-input" type="search"
+        data-bind:placeholder="'Search ' + displayTitle + ' menu…'"
+        data-bind:value="searchInput"
+        data-on:input="onSearchInput" />
+      <template data-if="searchQuery">
+        <button type="button" class="catalog-link-action" data-on:click="clearSearch">Clear</button>
+      </template>
+    </div>
+
+    <div class="menu-workspace">
+      <template data-if="hasStationNav">
+        <aside class="station-sidebar" aria-label="Dining stations">
+          <details class="station-sidebar-disclosure" data-bind:open="stationNavOpen">
+            <summary class="station-sidebar-summary">
+              <span>Stations</span>
+              <span class="station-sidebar-current">{{activeStationName}}</span>
+            </summary>
+
+            <nav class="station-nav" aria-label="Menu stations">
+              <ul class="station-nav-list" role="list">
+                <li>
+                  <button type="button" class="station-nav-btn"
+                    data-bind:aria-current="!selectedStationId ? 'true' : null"
+                    data-on:click="selectStation('')">
+                    <span>All Stations</span>
+                  </button>
+                </li>
+                <template data-for="st in primaryStations" data-key="st.id">
+                  <li>
+                    <button type="button" class="station-nav-btn"
+                      data-bind:aria-current="st.id === selectedStationId ? 'true' : null"
+                      data-on:click="selectStation(st.id)">
+                      <span>{{st.name}}</span>
+                      <span class="station-nav-count">{{st.itemCount}}</span>
+                    </button>
+                  </li>
+                </template>
+              </ul>
+
+              <template data-if="moreCategories.length">
+                <details class="station-more-categories" data-bind:open="moreCategorySelected">
+                  <summary>More menu categories ({{moreCategories.length}})</summary>
+                  <ul class="station-nav-list" role="list">
+                    <template data-for="cat in moreCategories" data-key="cat.id">
+                      <li>
+                        <button type="button" class="station-nav-btn"
+                          data-bind:aria-current="cat.id === selectedStationId ? 'true' : null"
+                          data-on:click="selectStation(cat.id)">
+                          <span>{{cat.name}}</span>
+                          <span class="station-nav-count">{{cat.itemCount}}</span>
+                        </button>
+                      </li>
+                    </template>
+                  </ul>
+                </details>
+              </template>
+            </nav>
+          </details>
+        </aside>
+      </template>
+
+      <div class="menu-content-col">
+        <!-- IN-LOCATION SEARCH RESULTS (PROGRESSIVE SERVER-PAGINATED) -->
+        <template data-if="isSearchActive">
+          <div class="menu-search-results">
+            <p class="resource-status menu-status-line" role="status">{{searchStatusLine}}</p>
+
+            <template data-if="searchLoading && searchItems.length === 0">
+              <loading-skeleton-component></loading-skeleton-component>
+            </template>
+
+            <template data-if="searchError">
+              <div class="catalog-notice catalog-notice-error" role="alert">
+                <p>{{searchError}}</p>
+                <button type="button" class="button" data-on:click="retrySearch">Try again</button>
+              </div>
+            </template>
+
+            <template data-if="!searchLoading && !searchError && searchMeals.length === 0 && searchAddons.length === 0">
+              <p class="dining-no-results">
+                No menu items match "{{searchQuery}}".
+                <button type="button" class="button" data-on:click="clearSearch">Clear search</button>
+              </p>
+            </template>
+
+            <template data-if="searchMeals.length">
+              <ul class="menu-row-list" role="list">
+                <template data-for="item in searchMeals" data-key="item.id">
+                  <li class="menu-row-item">
+                    <a class="menu-row-link" data-bind:href="item.href" data-on:click="rememberMenuState">
+                      <span class="menu-row-main">
+                        <span class="menu-row-title-line">
+                          <span class="menu-row-name">{{item.name}}</span>
+                          <template data-if="item.isCustomizable">
+                            <span class="menu-row-tag">Customizable</span>
+                          </template>
+                        </span>
+                        <template data-if="item.metaLine">
+                          <span class="menu-row-meta">{{item.metaLine}}</span>
+                        </template>
+                      </span>
+                      <span class="menu-row-aside">
+                        <template data-if="item.hasPrice">
+                          <span class="menu-row-price">{{item.priceText}}</span>
+                        </template>
+                        <img class="icon menu-row-chevron" src="assets/lucide/chevron-right.svg" alt="" />
+                      </span>
+                    </a>
+                  </li>
+                </template>
+              </ul>
+            </template>
+
+            <template data-if="searchAddons.length">
+              <div class="menu-addons-group">
+                <h2 class="menu-addons-heading">Sides, Ingredients &amp; Add-Ons</h2>
+                <ul class="menu-row-list" role="list">
+                  <template data-for="item in searchAddons" data-key="item.id">
+                    <li class="menu-row-item">
+                      <a class="menu-row-link" data-bind:href="item.href" data-on:click="rememberMenuState">
+                        <span class="menu-row-main">
+                          <span class="menu-row-name">{{item.name}}</span>
+                          <template data-if="item.metaLine">
+                            <span class="menu-row-meta">{{item.metaLine}}</span>
+                          </template>
+                        </span>
+                        <span class="menu-row-aside">
+                          <template data-if="item.hasPrice">
+                            <span class="menu-row-price">{{item.priceText}}</span>
+                          </template>
+                          <img class="icon menu-row-chevron" src="assets/lucide/chevron-right.svg" alt="" />
+                        </span>
+                      </a>
+                    </li>
+                  </template>
+                </ul>
+              </div>
+            </template>
+
+            <div class="catalog-load-footer">
+              <div class="catalog-load-sentinel" data-ref="searchSentinel" aria-hidden="true"></div>
+              <template data-if="searchLoading && searchItems.length > 0">
+                <p class="resource-status" role="status">Loading more items…</p>
+              </template>
+              <template data-if="searchHasMore && !searchLoading && !searchError">
+                <button type="button" class="button" data-on:click="loadMoreSearch">Show more items</button>
+              </template>
+            </div>
+          </div>
+        </template>
+
+        <!-- STATION-ORGANIZED RESTAURANT MENU VIEW -->
+        <template data-else>
+          <template data-if="visibleMenuSections.length === 0">
+            <p class="dining-no-results">No menu items are listed for this selection.</p>
+          </template>
+
+          <template data-for="section in visibleMenuSections" data-key="section.id">
+            <section class="station-menu-block" data-bind:aria-labelledby="'station-h-' + section.id">
+              <div class="station-menu-header">
+                <h2 data-bind:id="'station-h-' + section.id">{{section.name}}</h2>
+                <template data-if="section.description">
+                  <p class="station-menu-desc">{{section.description}}</p>
+                </template>
+              </div>
+
+              <template data-if="section.meals.length">
+                <ul class="menu-row-list" role="list">
+                  <template data-for="item in section.meals" data-key="item.id">
+                    <li class="menu-row-item">
+                      <a class="menu-row-link" data-bind:href="item.href" data-on:click="rememberMenuState">
+                        <span class="menu-row-main">
+                          <span class="menu-row-title-line">
+                            <span class="menu-row-name">{{item.name}}</span>
+                            <template data-if="item.isCustomizable">
+                              <span class="menu-row-tag">Customizable</span>
+                            </template>
+                          </span>
+                          <template data-if="item.metaLine">
+                            <span class="menu-row-meta">{{item.metaLine}}</span>
+                          </template>
+                        </span>
+                        <span class="menu-row-aside">
+                          <template data-if="item.hasPrice">
+                            <span class="menu-row-price">{{item.priceText}}</span>
+                          </template>
+                          <img class="icon menu-row-chevron" src="assets/lucide/chevron-right.svg" alt="" />
+                        </span>
+                      </a>
+                    </li>
+                  </template>
+                </ul>
+              </template>
+
+              <template data-if="section.addons.length">
+                <div class="menu-addons-group">
+                  <h3 class="menu-addons-heading">Sides, Ingredients &amp; Add-Ons</h3>
+                  <ul class="menu-row-list" role="list">
+                    <template data-for="item in section.addons" data-key="item.id">
+                      <li class="menu-row-item">
+                        <a class="menu-row-link" data-bind:href="item.href" data-on:click="rememberMenuState">
+                          <span class="menu-row-main">
+                            <span class="menu-row-name">{{item.name}}</span>
+                            <template data-if="item.metaLine">
+                              <span class="menu-row-meta">{{item.metaLine}}</span>
+                            </template>
+                          </span>
+                          <span class="menu-row-aside">
+                            <template data-if="item.hasPrice">
+                              <span class="menu-row-price">{{item.priceText}}</span>
+                            </template>
+                            <img class="icon menu-row-chevron" src="assets/lucide/chevron-right.svg" alt="" />
+                          </span>
+                        </a>
+                      </li>
+                    </template>
+                  </ul>
+                </div>
+              </template>
+            </section>
+          </template>
+        </template>
+      </div>
+    </div>
+  </template>
+</section>

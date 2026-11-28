@@ -16,7 +16,7 @@
   </head>
   <body class="login-page signup-page">
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <navbar-component page="Login"></navbar-component>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
     <main id="main-content" class="login-main signup-main" tabindex="-1">
       <dining-signup-component></dining-signup-component>
     </main>

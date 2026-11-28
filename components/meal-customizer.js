@@ -6,15 +6,15 @@ import {
   createDefaultSelectionsState,
   diningClient,
   diningInfoLink,
-  foodCatalogLink,
   formatAllergenName,
   formatCatalogPrice,
   formatPrice,
   isDietaryPreferenceKey,
+  locationMenuLink,
 } from '../js/dining-data.js';
 import { addPlannedMeal, localDateString, parseLocalDate } from '../js/meal-plan-store.js';
 
-const VIEW_STATE_KEY = 'dining-food-catalog-view-v1';
+const MENU_STATE_KEY = 'dining-location-menu-view-v1';
 
 function formatQuantity(value) {
   if (!Number.isFinite(value)) return '1';
@@ -26,27 +26,33 @@ function placementKey(placement, index) {
   return `${placement.locationId}::${placement.stationId ?? 'direct'}::${index}`;
 }
 
-function resolveSavedCatalogHref() {
+function resolveSavedMenuReturn(expectedLocationId) {
   try {
-    const raw = sessionStorage.getItem(VIEW_STATE_KEY);
-    if (!raw) return 'food-catalog.html';
+    const raw = sessionStorage.getItem(MENU_STATE_KEY);
+    if (!raw) return null;
     const parsed = JSON.parse(raw);
-    if (typeof parsed?.catalogUrl === 'string' && parsed.catalogUrl) {
-      const url = new URL(parsed.catalogUrl, location.href);
-      if (url.origin === location.origin && url.pathname.endsWith('food-catalog.html')) {
-        return `food-catalog.html${url.search}`;
+    if (typeof parsed?.menuUrl === 'string' && parsed.menuUrl) {
+      const url = new URL(parsed.menuUrl, location.href);
+      if (url.origin === location.origin && url.pathname.endsWith('location-menu.html')) {
+        if (!expectedLocationId || parsed.locationId === expectedLocationId) {
+          return {
+            href: `location-menu.html${url.search}`,
+            label: parsed.locationName ? `← Back to ${parsed.locationName} Menu` : '← Back to Location Menu',
+          };
+        }
       }
     }
   } catch {
     // Ignore storage read errors.
   }
-  return 'food-catalog.html';
+  return null;
 }
 
 export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
   const urlParams = new URLSearchParams(location.search);
   const urlItemId = urlParams.get('item') ?? '';
   const urlLocationId = urlParams.get('location') ?? '';
+  const urlStationId = urlParams.get('station') ?? '';
   const urlFrom = urlParams.get('from') ?? '';
   const urlDiningId = urlParams.get('diningId') ?? '';
 
@@ -160,7 +166,7 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
     }
   });
 
-  const savedCatalogHref = resolveSavedCatalogHref();
+  const savedMenuReturn = resolveSavedMenuReturn(urlLocationId);
 
   return {
     props: {
@@ -181,13 +187,25 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
         if (urlFrom === 'location' && urlDiningId) {
           return diningInfoLink(urlDiningId);
         }
-        return savedCatalogHref;
+        if (savedMenuReturn) {
+          return savedMenuReturn.href;
+        }
+        if (urlLocationId) {
+          return locationMenuLink(urlLocationId, { station: urlStationId });
+        }
+        return 'food-catalog.html';
       },
       backLabel() {
         if (urlFrom === 'location' && urlDiningId) {
-          return '← Back to dining location';
+          return '← Back to Dining Location';
         }
-        return '← Back to Food Catalog';
+        if (savedMenuReturn) {
+          return savedMenuReturn.label;
+        }
+        if (this.activePlacement?.locationName && urlLocationId) {
+          return `← Back to ${this.activePlacement.locationName} Menu`;
+        }
+        return '← Explore Campus Menus';
       },
       item() {
         const value = this.itemResource.value;
@@ -207,8 +225,7 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
           const parts = [priceText];
           if (p.scrapedMatch?.rotation) parts.push(p.scrapedMatch.rotation);
           if (p.scrapedMatch?.availabilityText) parts.push(p.scrapedMatch.availabilityText);
-          const diningId = p.diningLocationIds?.[0];
-          const href = diningId ? diningInfoLink(diningId) : foodCatalogLink({ location: p.locationId });
+          const href = locationMenuLink(p.locationId, { station: p.stationId || '' });
           return {
             key: placementKey(p, index),
             locationId: p.locationId,

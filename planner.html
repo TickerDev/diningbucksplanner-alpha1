@@ -16,7 +16,7 @@
   <body class="planner-page">
     <a class="skip-link" href="#main-content">Skip to content</a>
 
-    <navbar-component page="{{currentPage}}"></navbar-component>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
 
     <main id="main-content" tabindex="-1">
       <header class="page-heading"><h1>Planner</h1></header>
@@ -155,19 +155,19 @@
 
           <section class="planned-meals-section rule-section" id="planned-meals-section" aria-labelledby="planned-meals-heading">
             <div class="planned-meals-header">
-              <h3 class="planned-meals-heading" id="planned-meals-heading">Planned Catalog Meals</h3>
-              <a class="planned-meals-browse-link" href="food-catalog.html">Browse Food Catalog</a>
+              <h3 class="planned-meals-heading" id="planned-meals-heading">Planned Meals</h3>
+              <a class="planned-meals-browse-link" href="food-catalog.html">Explore Campus Menus</a>
             </div>
             <p class="planned-meals-nutrition" id="planned-meals-nutrition" hidden></p>
             <ul class="planned-meals-list" id="planned-meals-list" role="list"></ul>
-            <p class="planned-meals-empty" id="planned-meals-empty">No catalog meals added for this day yet.</p>
-            <p class="planned-meals-note">Catalog meals are saved locally in this browser. Manual budget inputs remain session-only.</p>
+            <p class="planned-meals-empty" id="planned-meals-empty">No meals added from campus menus for this day yet.</p>
+            <p class="planned-meals-note">Added meals are saved locally in this browser. Manual budget inputs remain session-only.</p>
           </section>
         </section>
       </div>
     </main>
 
-    <footer-component page="{{currentPage}}"></footer-component>
+    <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
 
   </body>
 </html>

@@ -24,7 +24,7 @@
       <template data-for="item in settings.navigation" data-key="item.id">
         <a class="nav-link"
           data-bind:href="item.href"
-          data-bind:aria-current="(props.page === item.label || (props.page === 'Sign Up' && item.id === 'login')) ? 'page' : null">
+          data-bind:aria-current="(props.navid ? props.navid === item.id : (props.page === item.label || (props.page === 'Sign Up' && item.id === 'login'))) ? 'page' : null">
           {{item.label}}
         </a>
       </template>

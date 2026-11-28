@@ -27,15 +27,15 @@
       triggers initialization; Plain loads navbar.html and navbar.js, then
       inserts the HTML and connects its bindings.
     -->
-    <navbar-component page="{{currentPage}}"></navbar-component>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
     <main id="main-content" class="dining-main" tabindex="-1">
       <div class="dining-catalog-callout">
-        <p>Looking for Nutrition Facts, allergens, or customizable campus meals?</p>
-        <a class="button button-primary" href="food-catalog.html">Explore Food Catalog</a>
+        <p>Browse campus dining menus by location and station, check Nutrition Facts, and customize meals.</p>
+        <a class="button button-primary" href="food-catalog.html">Explore Campus Menus</a>
       </div>
       <dining-info-component></dining-info-component>
     </main>
     <!-- Loads components/footer.html and footer.js, passing the same current-page value. -->
-    <footer-component page="{{currentPage}}"></footer-component>
+    <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
   </body>
 </html>

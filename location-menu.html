@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="description" content="Browse dining stations, menu items, prices, Nutrition Facts, and customizable meals at this Texas Tech dining location." />
+    <title>Location Menu | Your Dining Bucks Planner</title>
+    <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/navbar.css" />
+    <link rel="stylesheet" href="css/footer.css" />
+    <link rel="preconnect" href="https://ttudiningapiunofficial.dorelboim.com" crossorigin />
+    <link rel="preconnect" href="https://www.depts.ttu.edu" />
+    <link rel="preload" href="components/navbar.html" as="fetch" crossorigin />
+    <link rel="preload" href="components/location-menu.html" as="fetch" crossorigin />
+    <link rel="stylesheet" href="css/food-catalog.css" />
+    <script src="vendor/plain.js" defer></script>
+    <script src="js/app.js" defer></script>
+  </head>
+  <body class="location-menu-page">
+    <a class="skip-link" href="#main-content">Skip to content</a>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
+    <main id="main-content" class="location-menu-main" tabindex="-1">
+      <location-menu-component></location-menu-component>
+    </main>
+    <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
+  </body>
+</html>

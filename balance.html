@@ -30,7 +30,7 @@
     -->
   <!-- The page attribute binds the app's currentPage value to the component's page prop. -->
   <!-- Plain updates the prop automatically whenever currentPage changes. -->
-  <navbar-component page="{{currentPage}}"></navbar-component>
+  <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
   <main id="main-content" tabindex="-1">
     <div class="page-placeholder">
       <header class="page-heading"><h1>{{currentPage}}</h1></header>
@@ -61,7 +61,7 @@
     </div>
   </main>
   <!-- Loads components/footer.html and footer.js, passing the same current-page value. -->
-  <footer-component page="{{currentPage}}"></footer-component>
+  <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
 </body>
 
 </html>

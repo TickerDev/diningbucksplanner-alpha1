@@ -7,9 +7,9 @@
 
   <template data-if="isStandalone && !effectiveItemId">
     <div class="catalog-notice" role="status">
-      <p><strong>No food item selected.</strong></p>
-      <p>Choose an item from the campus food catalog to view Nutrition Facts, reported allergens, and customization options.</p>
-      <a class="button button-primary" href="food-catalog.html">Browse Campus Food Catalog</a>
+      <p><strong>No menu item selected.</strong></p>
+      <p>Choose a dining location to browse menus, Nutrition Facts, ingredients, and customization options.</p>
+      <a class="button button-primary" href="food-catalog.html">Explore Campus Menus</a>
     </div>
   </template>
 
@@ -71,7 +71,7 @@
         <div class="customizer-controls-col">
           <div class="customizer-servings-bar">
             <div class="servings-control-group">
-              <label for="customizer-servings">Servings</label>
+              <label for="customizer-servings">Serving Size Multiplier</label>
               <div class="qty-stepper">
                 <button type="button" class="button qty-btn" aria-label="Decrease servings"
                   data-bind:disabled="servings <= 0.5" data-on:click="stepServings(-0.5)">−</button>
@@ -95,7 +95,7 @@
 
           <template data-if="groupViews.length">
             <div class="customizer-groups" aria-label="Meal customization options">
-              <h2>Customize Your Meal</h2>
+              <h2>Customize</h2>
               <template data-for="group in groupViews" data-key="group.renderKey">
                 <fieldset class="customizer-group" data-bind:data-locked="group.disallowUserChange ? 'true' : 'false'">
                   <legend class="customizer-group-legend">
@@ -277,7 +277,7 @@
           </template>
 
           <section class="customizer-detail-block" aria-labelledby="ingredients-heading">
-            <h2 id="ingredients-heading">Ingredient Statement</h2>
+            <h2 id="ingredients-heading">Ingredients</h2>
             <template data-if="ingredientStatements.length">
               <ul class="ingredient-statement-list">
                 <template data-for="stmt in ingredientStatements" data-key="stmt.key">
@@ -286,7 +286,7 @@
               </ul>
             </template>
             <template data-else>
-              <p class="customizer-muted-note">Ingredient statement is not listed for this item.</p>
+              <p class="customizer-muted-note">Ingredient list is not available for this menu item.</p>
             </template>
           </section>
 
@@ -372,7 +372,7 @@
             </template>
             <template data-else>
               <h2 id="nf-title" class="nf-title">Nutrition Facts</h2>
-              <p class="nf-unavailable-msg">Nutritional information is not available for this menu item. Published prices and menu details are shown without estimating missing nutrition values.</p>
+              <p class="nf-unavailable-msg">Nutrition Facts are not listed for this menu item.</p>
             </template>
           </div>
 
@@ -408,10 +408,6 @@
           </section>
         </aside>
       </div>
-
-      <template data-if="isStandalone">
-        <p class="catalog-attribution">Menu listings, hours, and prices are published by Texas Tech Hospitality Services. Interactive Nutrition Facts and allergen data are provided through the campus nutrition catalog.</p>
-      </template>
     </template>
   </template>
 </section>

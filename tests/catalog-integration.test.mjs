@@ -22,7 +22,10 @@ import {
   isCatalogUnauthorizedError,
   isDietaryPreferenceKey,
   isStandaloneAddon,
+  locationMenuLink,
+  mergeLocationStations,
   parseScrapedAllergensAndDietary,
+  partitionMealsAndAddons,
   rankSearchItems,
   splitLocationStations,
 } from '../js/dining-data.js';
@@ -714,13 +717,32 @@ test('stations split cleanly, search prioritizes nutrition-backed items, and act
   const ranked = rankSearchItems([scrapedChip, addonSauce, staticFries, customBurger], '');
   assert.deepEqual(ranked.map(i => i.id), ['nix-2', 'nix-1', 'nix-addon', 'ttu-1']);
 
-  // Direct food item and catalog deep links
+  // Direct food item, location menu, and catalog deep links
   assert.equal(
-    foodItemLink('100', { locationId: 'raider-exchange', from: 'catalog' }),
-    'food-item.html?item=100&location=raider-exchange&from=catalog',
+    foodItemLink('100', { locationId: 'raider-exchange', stationId: 'grill-1', from: 'menu' }),
+    'food-item.html?item=100&location=raider-exchange&station=grill-1&from=menu',
+  );
+  assert.equal(
+    locationMenuLink('the-market', { station: 'breakfast', q: 'eggs' }),
+    'location-menu.html?location=the-market&station=breakfast&q=eggs',
   );
   assert.equal(
     foodCatalogLink({ location: 'the-market', q: 'burger' }),
-    'food-catalog.html?location=the-market&q=burger',
+    'location-menu.html?location=the-market&q=burger',
   );
+
+  // Duplicate station names across sources merge into one unified dining station
+  const merged = mergeLocationStations([
+    { id: 'nix-pizza', name: 'Pizza', source: 'nutritionix', items: [{ id: '1', name: 'Cheese Pizza' }], itemCount: 1 },
+    { id: 'ttu-pizza', name: 'Pizza', source: 'ttu-menu', items: [{ id: 'ttu-2', name: 'Pepperoni Slice' }], itemCount: 1 },
+    { id: 'ttu-sides', name: 'Sides', source: 'ttu-menu', items: [{ id: 'ttu-3', name: 'Garlic Knots' }], itemCount: 1 },
+  ]);
+  assert.equal(merged.primaryStations.length, 1);
+  assert.equal(merged.primaryStations[0].items.length, 2);
+  assert.equal(merged.moreCategories.length, 1);
+
+  // Partition separates complete meals from standalone add-ons
+  const partitioned = partitionMealsAndAddons([scrapedChip, addonSauce, staticFries, customBurger]);
+  assert.deepEqual(partitioned.meals.map(i => i.id), ['nix-2', 'nix-1', 'ttu-1']);
+  assert.deepEqual(partitioned.addons.map(i => i.id), ['nix-addon']);
 });

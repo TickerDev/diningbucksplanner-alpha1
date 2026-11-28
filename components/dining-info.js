@@ -1,4 +1,4 @@
-import { diningAvailability, diningInfoLink, diningResource, formatPrice, lowestListedPrice, nutrientFields } from '../js/dining-data.js?v=menu-nutrition-1';
+import { diningAvailability, diningInfoLink, diningResource, formatPrice, locationMenuLink, lowestListedPrice, nutrientFields } from '../js/dining-data.js?v=menu-nutrition-1';
 
 const weekdayFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -70,6 +70,7 @@ export default ({ resource }) => {
           hasMoreDescription: preview.length < description.length,
           mapsUrl: maps.href,
           mapEmbedUrl: mapEmbed.href,
+          menuHref: locationMenuLink(location.id),
           status: diningAvailability(location),
           image: location.images?.[0],
           menus: location.menus?.map(menu => ({

@@ -3,12 +3,13 @@
     <div>
       <a class="footer-brand" href="index.html">Your Dining Bucks Planner</a>
       <p class="footer-disclosure">Independent student project. Not operated or endorsed by Texas Tech University.</p>
+      <p class="footer-attribution">Campus dining hours, menus, and prices reflect published Texas Tech Hospitality Services information. Nutrition Facts and allergen disclosures are provided for informational guidance and may vary by preparation.</p>
     </div>
     <nav class="footer-nav" aria-label="Footer navigation">
       <template data-for="item in settings.navigation" data-key="item.id">
         <a
           data-bind:href="item.href"
-          data-bind:aria-current="(props.page === item.label || (props.page === 'Sign Up' && item.id === 'login')) ? 'page' : null"
+          data-bind:aria-current="(props.navid ? props.navid === item.id : (props.page === item.label || (props.page === 'Sign Up' && item.id === 'login'))) ? 'page' : null"
         >
           {{item.label}}
         </a>

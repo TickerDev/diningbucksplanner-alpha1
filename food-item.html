@@ -17,10 +17,10 @@
   </head>
   <body class="food-item-page">
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <navbar-component page="{{currentPage}}"></navbar-component>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
     <main id="main-content" class="food-item-main" tabindex="-1">
       <meal-customizer-component standalone="true"></meal-customizer-component>
     </main>
-    <footer-component page="{{currentPage}}"></footer-component>
+    <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
   </body>
 </html>

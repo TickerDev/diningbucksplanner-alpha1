@@ -109,7 +109,7 @@ const app = Plain.createApp({
   // Warm the components used by this page.
   preload: [
     'navbar-component',
-    ...(currentFile === 'login.html' || currentFile === 'signup.html' ? [] : ['footer-component']),
+    'footer-component',
     ...(activePage?.id === 'dining-info' ? ['dining-info-component'] : []),
   ],
   settings: { // Shared configuration available as settings.navigation in components.

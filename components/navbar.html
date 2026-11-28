@@ -1,32 +1,29 @@
-<!--
-  Plain loads this template when it finds <navbar-component> on the page.
-  By convention, it also loads components/navbar.js for this component's behavior.
-  The header, nav, links, and CSS classes below are ordinary HTML.
--->
-<header class="site-header" id="page-top">
-  <div class="shell-width header-inner">
-    <nav class="header-breadcrumb" aria-label="Breadcrumb">
-      <a href="index.html"><img class="brand-icon" src="assets/dbl__T.svg" alt="Texas Tech" width="859" height="1007" />Your Dining Bucks Planner</a>
+<header class="site-header" id="page-top" data-on:keydown="closeMenuOnEscape">
+  <div class="site-utility">
+    <div class="shell-width utility-inner">
+      <span>Independent student project</span>
+      <a href="https://www.depts.ttu.edu/hospitality/">TTU Hospitality Services</a>
+    </div>
+  </div>
+
+  <div class="shell-width header-inner" data-bind:data-menu-open="menuOpen ? 'true' : 'false'">
+    <a class="header-brand" href="index.html">Your Dining Bucks Planner</a>
+    <button class="button nav-toggle" type="button" aria-controls="primary-navigation"
+      data-bind:aria-expanded="menuOpen ? 'true' : 'false'" data-ref="menuToggle" data-on:click="toggleMenu">
+      Menu
       <img class="icon" src="assets/lucide/chevron-right.svg" alt="" />
-      <span aria-current="page">{{props.page}}</span> <!-- Plain inserts the page prop as text and updates it when the prop changes. -->
-    </nav>
-    <nav class="primary-nav" aria-label="Main navigation">
-      <!-- settings.navigation is the shared list of links supplied in js/app.js. -->
-      <!-- data-for repeats this template once for each link, naming the current link "item". -->
-      <!-- data-key gives each repeated link a stable identity so Plain can reuse its DOM node when the list changes. -->
+    </button>
+
+    <nav class="primary-nav" id="primary-navigation" aria-label="Main navigation">
       <template data-for="item in settings.navigation" data-key="item.id">
-        <!-- data-bind:href sets the normal href attribute from the current item's URL. -->
-        <!-- data-bind:aria-current sets "page" for the selected link; null removes the attribute from other links. -->
-        <!-- The comparison below is a Plain template expression -->
-        <a
-          class="nav-link"
+        <a class="nav-link"
           data-bind:href="item.href"
-          data-bind:aria-current="(props.page === item.label || (props.page === 'Sign Up' && item.id === 'login')) ? 'page' : null"
-        >
-          {{item.label}} <!-- Plain inserts the current item's label as text, rather than treating it as HTML. -->
+          data-bind:aria-current="(props.page === item.label || (props.page === 'Sign Up' && item.id === 'login')) ? 'page' : null">
+          {{item.label}}
         </a>
       </template>
     </nav>
+
     <template data-if="shared.signedIn">
       <details class="profile-link profile-menu">
         <summary aria-label="Profile options">
@@ -43,5 +40,11 @@
       </a>
     </template>
   </div>
+
   <hr class="header-divider" aria-hidden="true" />
+  <nav class="shell-width header-breadcrumb" aria-label="Breadcrumb">
+    <a href="index.html">Your Dining Bucks Planner</a>
+    <span class="breadcrumb-separator" aria-hidden="true">//</span>
+    <span aria-current="page">{{props.page}}</span>
+  </nav>
 </header>

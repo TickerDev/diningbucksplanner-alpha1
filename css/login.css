@@ -5,7 +5,6 @@ dining-signup-component, .login-content { width: min(100%, 30rem); }
 .login-form { display: grid; gap: var(--space-4); }
 .login-field label { font-size: .875rem; font-weight: 800; }
 .login-button { width: 100%; }
-.eraider-button img { object-fit: contain; }
 .signup-divider { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: .75rem; color: var(--muted-strong); font-size: .875rem; }
 .signup-divider::after { content: ""; height: 1px; background: var(--border); }
 .signup-divider img { width: 100%; max-height: 2px; object-fit: cover; }

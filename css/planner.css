@@ -93,3 +93,105 @@
 .calendar-day.day-selected:not(.day-on, .day-over) { background: var(--accent-soft); }
 .day-detail-box:focus-within { border-color: var(--control-border); }
 .day-detail-box { transition: border-color var(--motion) var(--ease); }
+
+.planned-meals-section {
+  display: grid;
+  gap: var(--space-2);
+}
+
+.planned-meals-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.planned-meals-heading {
+  margin: 0;
+  font-size: 1rem;
+  font-weight: 750;
+  color: var(--black);
+}
+
+.planned-meals-browse-link {
+  font-size: .875rem;
+  font-weight: 650;
+}
+
+.planned-meals-nutrition {
+  font-size: .8125rem;
+  font-weight: 700;
+  padding: .45rem .6rem;
+  background: var(--soft);
+  border-inline-start: 3px solid var(--scarlet);
+  color: var(--black);
+  font-variant-numeric: tabular-nums;
+}
+
+.planned-meals-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
+.planned-meal-item {
+  display: grid;
+  gap: .25rem;
+  padding: .6rem;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  font-size: .8125rem;
+}
+
+.planned-meal-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+
+.planned-meal-name {
+  font-weight: 750;
+  color: var(--black);
+  overflow-wrap: anywhere;
+}
+
+.planned-meal-price {
+  flex: none;
+  font-weight: 750;
+  color: var(--black);
+  font-variant-numeric: tabular-nums;
+}
+
+.planned-meal-meta,
+.planned-meal-custom {
+  color: var(--muted-strong);
+  overflow-wrap: anywhere;
+}
+
+.planned-meal-allergens {
+  color: var(--negative);
+  font-weight: 600;
+}
+
+.planned-meal-remove {
+  justify-self: start;
+  min-height: 36px;
+  padding: .3rem .65rem;
+  font-size: .8125rem;
+}
+
+.planned-meals-empty,
+.planned-meals-note {
+  font-size: .8125rem;
+  color: var(--muted-strong);
+}
+
+.calendar-meals-badge {
+  font-size: .7rem;
+  font-weight: 700;
+  color: var(--negative);
+}

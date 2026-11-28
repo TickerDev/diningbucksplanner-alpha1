@@ -7,14 +7,21 @@ import { createApp } from '../../ENGR-1340 Project 2/ttu-dining-api/lib/app.mjs'
 import { createFoodCatalog } from '../../ENGR-1340 Project 2/ttu-dining-api/lib/food-catalog.mjs';
 import { createDiningApi, DiningApiError } from '../js/dining-api.js';
 import {
+  analyzeItemAllergens,
   buildCalculateGroupsPayload,
   buildNutritionFactsModel,
   catalogErrorMessage,
   createDefaultSelectionsState,
+  foodItemActionLabel,
   formatAllergenName,
   formatCatalogPrice,
+  hasNutritionInfo,
   isCatalogNotFoundError,
   isCatalogUnauthorizedError,
+  isDietaryPreferenceKey,
+  parseScrapedAllergensAndDietary,
+  rankSearchItems,
+  splitLocationStations,
 } from '../js/dining-data.js';
 import {
   addPlannedMeal,
@@ -458,7 +465,7 @@ test('frontend API client exercises all 6 catalog endpoints against an authorize
   // 404 for unlinked national chain
   await assert.rejects(
     () => api.getCatalogLocation('chick-fil-a-student-union-building'),
-    err => isCatalogNotFoundError(err) && catalogErrorMessage(err).includes('does not have a structured food catalog'),
+    err => isCatalogNotFoundError(err) && catalogErrorMessage(err).includes('not listed for this location'),
   );
 
   // 4. GET /api/catalog/items with search, source, customizable, priced, excludeAllergens
@@ -554,7 +561,7 @@ test('frontend API client gracefully detects 403 unauthorized catalog endpoints'
 
   await assert.rejects(
     () => api.getCatalog(),
-    err => err instanceof DiningApiError && isCatalogUnauthorizedError(err) && catalogErrorMessage(err).includes('authorized'),
+    err => err instanceof DiningApiError && isCatalogUnauthorizedError(err) && catalogErrorMessage(err).includes('unavailable'),
   );
   await assert.rejects(
     () => api.calculateMeal([{ itemId: '100' }]),
@@ -613,4 +620,90 @@ test('meal-plan-store saves, summarizes, removes, and clears customized meals cl
 
   clearPlannedMealsForDate(date);
   assert.equal(getPlannedMealsForDate(date).length, 0);
+});
+
+test('dietary preferences are never categorized as allergens and incomplete allergen data is never labeled allergen-free', () => {
+  // Nutritionix dietary preference keys excluded from allergens
+  assert.equal(isDietaryPreferenceKey('meat'), true);
+  assert.equal(isDietaryPreferenceKey('animalProducts'), true);
+  assert.equal(isDietaryPreferenceKey('milk'), false);
+  assert.equal(isDietaryPreferenceKey('peanuts'), false);
+
+  // Scraped allergensText mixing Vegetarian / Vegan / Pork with real allergens
+  const parsedVeg = parseScrapedAllergensAndDietary('Dairy, Vegetarian');
+  assert.deepEqual(parsedVeg.allergens, ['Dairy']);
+  assert.deepEqual(parsedVeg.dietaryLabels, ['Vegetarian']);
+
+  const parsedVegan = parseScrapedAllergensAndDietary('Wheat, Soy, Vegan');
+  assert.deepEqual(parsedVegan.allergens, ['Wheat', 'Soy']);
+  assert.deepEqual(parsedVegan.dietaryLabels, ['Vegan']);
+
+  const parsedPork = parseScrapedAllergensAndDietary('Pork, Egg, Dairy');
+  assert.deepEqual(parsedPork.allergens, ['Egg', 'Dairy']);
+  assert.deepEqual(parsedPork.ingredientNotes, ['Contains pork']);
+
+  // Customizable item with empty defaultSelections (API returns all doesNotContain) must NOT be labeled allergen-free
+  const emptyByo = {
+    isCustomizable: true,
+    defaultSelections: [],
+    allergens: {
+      contains: [],
+      fields: {
+        gluten: { status: 'doesNotContain', sources: [] },
+        milk: { status: 'doesNotContain', sources: [] },
+        meat: { status: 'doesNotContain', sources: [] },
+      },
+    },
+  };
+  const emptyAnalysis = analyzeItemAllergens(emptyByo, null);
+  assert.equal(emptyAnalysis.completeness, 'unselected');
+  assert.ok(emptyAnalysis.statusMessage.includes('Select ingredients'));
+
+  // Item with unknown allergen status must be flagged incomplete
+  const partialItem = {
+    isCustomizable: false,
+    defaultSelections: [],
+    allergens: {
+      contains: ['meat'],
+      fields: {
+        milk: { status: 'doesNotContain', sources: [] },
+        sesame: { status: 'unknown', sources: [] },
+        meat: { status: 'contains', sources: ['Beef Patty'] },
+      },
+    },
+  };
+  const partialAnalysis = analyzeItemAllergens(partialItem, null);
+  assert.equal(partialAnalysis.reportedAllergens.length, 0); // meat is NOT an allergen
+  assert.ok(partialAnalysis.ingredientNotes.some(n => n.includes('Contains meat')));
+  assert.equal(partialAnalysis.completeness, 'incomplete');
+  assert.ok(partialAnalysis.statusMessage.includes('Sesame'));
+
+  // Scraped item with null allergens must report unavailable, never allergen-free
+  const scrapedNoAllergens = analyzeItemAllergens({ allergens: null, allergensText: 'Vegetarian' }, null);
+  assert.equal(scrapedNoAllergens.reportedAllergens.length, 0);
+  assert.deepEqual(scrapedNoAllergens.dietaryLabels, ['Vegetarian']);
+  assert.equal(scrapedNoAllergens.completeness, 'unavailable');
+});
+
+test('stations split cleanly, search prioritizes nutrition-backed items, and action labels match item capabilities', () => {
+  const { diningStations, additionalSections } = splitLocationStations([
+    { id: 's1', name: 'Grill', source: 'nutritionix', itemCount: 10 },
+    { id: 's2', name: 'Salads', source: 'nutritionix', itemCount: 5 },
+    { id: 's3', name: 'Side Items', source: 'ttu-menu', itemCount: 12 },
+  ]);
+  assert.equal(diningStations.length, 2);
+  assert.equal(additionalSections.length, 1);
+
+  const scrapedChip = { id: 'ttu-1', name: 'Apple Chips', isCustomizable: false, nutritionSummary: null };
+  const staticFries = { id: 'nix-1', name: 'Zesty Fries', isCustomizable: false, nutritionSummary: { calories: 320 } };
+  const customBurger = { id: 'nix-2', name: 'Classic Burger', isCustomizable: true, nutritionSummary: { calories: 550 } };
+
+  assert.equal(hasNutritionInfo(scrapedChip), false);
+  assert.equal(hasNutritionInfo(staticFries), true);
+  assert.equal(foodItemActionLabel(customBurger), 'Customize & Nutrition');
+  assert.equal(foodItemActionLabel(staticFries), 'Nutrition Facts');
+  assert.equal(foodItemActionLabel(scrapedChip), 'View Item Details');
+
+  const ranked = rankSearchItems([scrapedChip, staticFries, customBurger], '');
+  assert.deepEqual(ranked.map(i => i.id), ['nix-2', 'nix-1', 'ttu-1']);
 });

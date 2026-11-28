@@ -26,7 +26,7 @@ function validateApiBaseUrl(raw) {
 /**
  * Resolve the active TTU Dining API base URL.
  * Defaults to the public HTTPS deployment. When running on a local loopback host,
- * developers can point to an authorized local API via ?api=http://127.0.0.1:3001
+ * developers can point to an authorized local API via ?api=http://127.0.0.1:3002
  * (persisted for the browser session; ?api=default resets to the public endpoint).
  */
 export function getDiningApiBaseUrl() {
@@ -95,6 +95,10 @@ export const nutrientFields = [
   ['sugar', 'Sugar', 'g'],
 ];
 
+// Dietary preference keys that Nutritionix includes in availableAllergenFields
+// but are NOT food allergens. Never categorize these as allergens.
+export const DIETARY_PREFERENCE_KEYS = new Set(['meat', 'animalProducts']);
+
 const ALLERGEN_LABELS = {
   gluten: 'Gluten',
   milk: 'Milk',
@@ -126,6 +130,15 @@ const ALLERGEN_LABELS = {
   crossContact: 'Cross-Contact',
 };
 
+const DIETARY_FILTER_LABELS = {
+  meat: 'Vegetarian (no meat)',
+  animalProducts: 'No animal products',
+};
+
+export function isDietaryPreferenceKey(key) {
+  return DIETARY_PREFERENCE_KEYS.has(key);
+}
+
 export function formatAllergenName(key) {
   if (typeof key !== 'string' || !key) return '';
   if (ALLERGEN_LABELS[key]) return ALLERGEN_LABELS[key];
@@ -134,11 +147,248 @@ export function formatAllergenName(key) {
     .replace(/^./, ch => ch.toUpperCase());
 }
 
+export function formatDietaryFilterLabel(key) {
+  return DIETARY_FILTER_LABELS[key] ?? formatAllergenName(key);
+}
+
+// Separate dietary preferences and meat/animal notes out of scraped TTU allergensText
+// so labels like "Vegetarian", "Vegan", "Pork", or "Beef" are never presented as allergens.
+const SCRAPED_DIETARY_TOKENS = new Map([
+  ['vegetarian', 'Vegetarian'],
+  ['vegan', 'Vegan'],
+  ['gluten-free', 'Gluten-Free'],
+  ['gluten free', 'Gluten-Free'],
+  ['halal', 'Halal'],
+  ['kosher', 'Kosher'],
+  ['plant-based', 'Plant-Based'],
+  ['plant based', 'Plant-Based'],
+  ['smart choices', 'Smart Choices'],
+  ['smart choice', 'Smart Choices'],
+]);
+
+const SCRAPED_INGREDIENT_NOTES = new Map([
+  ['pork', 'Contains pork'],
+  ['beef', 'Contains beef'],
+  ['chicken', 'Contains chicken'],
+  ['turkey', 'Contains turkey'],
+  ['meat', 'Contains meat'],
+  ['poultry', 'Contains poultry'],
+  ['lamb', 'Contains lamb'],
+  ['animal products', 'Contains animal products'],
+]);
+
+export function parseScrapedAllergensAndDietary(allergensText, dietary = null) {
+  const allergens = [];
+  const dietaryLabels = [];
+  const ingredientNotes = [];
+
+  const pushUnique = (list, value) => {
+    if (value && !list.includes(value)) list.push(value);
+  };
+
+  if (dietary && typeof dietary === 'object') {
+    if (dietary.vegan === true) pushUnique(dietaryLabels, 'Vegan');
+    if (dietary.vegetarian === true) pushUnique(dietaryLabels, 'Vegetarian');
+    if (dietary.glutenFree === true) pushUnique(dietaryLabels, 'Gluten-Free');
+    if (dietary.halal === true) pushUnique(dietaryLabels, 'Halal');
+    if (dietary.kosher === true) pushUnique(dietaryLabels, 'Kosher');
+  }
+
+  if (typeof allergensText === 'string' && allergensText.trim()) {
+    const tokens = allergensText
+      .split(/[,;/]+/)
+      .map(part => part.trim())
+      .filter(Boolean);
+
+    for (const token of tokens) {
+      const normalized = token.toLowerCase().replace(/\s+/g, ' ');
+      if (SCRAPED_DIETARY_TOKENS.has(normalized)) {
+        pushUnique(dietaryLabels, SCRAPED_DIETARY_TOKENS.get(normalized));
+      } else if (SCRAPED_INGREDIENT_NOTES.has(normalized)) {
+        pushUnique(ingredientNotes, SCRAPED_INGREDIENT_NOTES.get(normalized));
+      } else {
+        const display = normalized === 'msg' ? 'MSG' : token[0].toUpperCase() + token.slice(1);
+        pushUnique(allergens, display);
+      }
+    }
+  }
+
+  return { allergens, dietaryLabels, ingredientNotes };
+}
+
+/**
+ * Analyze structured or scraped allergen data honestly without categorizing dietary
+ * preferences as allergens and without labeling incomplete data as allergen-free.
+ */
+export function analyzeItemAllergens(item, calcLine = null) {
+  const report = calcLine ? calcLine.allergens : item?.allergens;
+  const scraped = parseScrapedAllergensAndDietary(
+    calcLine?.allergensText ?? item?.allergensText ?? '',
+    item?.dietary ?? null,
+  );
+
+  const dietaryLabels = [...scraped.dietaryLabels];
+  const ingredientNotes = [...scraped.ingredientNotes];
+  const pushUnique = (list, value) => {
+    if (value && !list.includes(value)) list.push(value);
+  };
+
+  if (report && report.fields && typeof report.fields === 'object') {
+    const reportedAllergens = [];
+    const unknownAllergens = [];
+
+    for (const [key, entry] of Object.entries(report.fields)) {
+      if (isDietaryPreferenceKey(key)) {
+        if (entry?.status === 'contains') {
+          const sources = entry.sources?.length ? ` (${entry.sources.join(', ')})` : '';
+          pushUnique(ingredientNotes, `Contains ${formatAllergenName(key).toLowerCase()}${sources}`);
+        }
+        continue;
+      }
+      if (entry?.status === 'contains') {
+        reportedAllergens.push({
+          key,
+          label: formatAllergenName(key),
+          sourcesText: entry.sources?.length ? entry.sources.join(', ') : '',
+        });
+      } else if (entry?.status === 'unknown') {
+        unknownAllergens.push(formatAllergenName(key));
+      }
+    }
+
+    const activeSelectionCount = calcLine
+      ? (calcLine.selections?.length ?? 0)
+      : (item?.defaultSelections?.length ?? 0);
+    const hasNoSelectedIngredients = Boolean(item?.isCustomizable) && activeSelectionCount === 0;
+
+    let completeness = 'complete';
+    let statusMessage = '';
+    if (hasNoSelectedIngredients) {
+      completeness = 'unselected';
+      statusMessage = 'Select ingredients above to view allergen details for your custom meal.';
+    } else if (unknownAllergens.length > 0) {
+      completeness = 'incomplete';
+      statusMessage = `Allergen data is incomplete for: ${unknownAllergens.join(', ')}.`;
+    } else if (reportedAllergens.length === 0) {
+      completeness = 'complete';
+      statusMessage = 'No tracked major allergens reported for the selected ingredients.';
+    }
+
+    return {
+      reportedAllergens,
+      unknownAllergens,
+      dietaryLabels,
+      ingredientNotes,
+      completeness,
+      statusMessage,
+    };
+  }
+
+  // Scraped-only item without structured allergen screening
+  const reportedAllergens = scraped.allergens.map((label, idx) => ({
+    key: `scraped-${idx}-${label.toLowerCase()}`,
+    label,
+    sourcesText: '',
+  }));
+
+  return {
+    reportedAllergens,
+    unknownAllergens: [],
+    dietaryLabels,
+    ingredientNotes,
+    completeness: reportedAllergens.length > 0 ? 'incomplete' : 'unavailable',
+    statusMessage: reportedAllergens.length > 0
+      ? 'Listed from TTU menu notes; full ingredient allergen screening is not available for this item.'
+      : 'Complete allergen information is not available for this item.',
+  };
+}
+
+/**
+ * Determine whether an item has usable nutritional information.
+ */
+export function hasNutritionInfo(item) {
+  if (!item || typeof item !== 'object') return false;
+  if (item.nutritionSummary && typeof item.nutritionSummary === 'object') {
+    if (Object.values(item.nutritionSummary).some(v => Number.isFinite(v))) return true;
+  }
+  if (item.defaultNutrition && typeof item.defaultNutrition === 'object') {
+    if (Object.values(item.defaultNutrition).some(e => e && e.display !== null && e.display !== undefined)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Return a student-friendly action button label appropriate to the item's capabilities.
+ */
+export function foodItemActionLabel(item) {
+  if (!item) return 'View Details';
+  if (item.isCustomizable && hasNutritionInfo(item)) return 'Customize & Nutrition';
+  if (hasNutritionInfo(item)) return 'Nutrition Facts';
+  return 'View Item Details';
+}
+
+/**
+ * Separate actual dining stations (Nutritionix station hierarchy) from scraped TTU menu sections
+ * so inflated section counts are not misrepresented as physical dining stations.
+ */
+export function splitLocationStations(stations) {
+  const list = Array.isArray(stations) ? stations : [];
+  const diningStations = [];
+  const additionalSections = [];
+  for (const st of list) {
+    if (st.source === 'ttu-menu') {
+      additionalSections.push(st);
+    } else {
+      diningStations.push(st);
+    }
+  }
+  return { diningStations, additionalSections };
+}
+
+/**
+ * Rank general search results so items with nutritional information appear first,
+ * followed by items without nutrition. Within each group, prioritize prefix/exact matches.
+ */
+export function rankSearchItems(items, query = '') {
+  const list = Array.isArray(items) ? [...items] : [];
+  const normQuery = String(query ?? '').trim().toLowerCase();
+
+  const matchScore = (item) => {
+    if (!normQuery) return 0;
+    const name = String(item.name ?? '').toLowerCase();
+    if (name === normQuery) return 3;
+    if (name.startsWith(normQuery)) return 2;
+    if (name.includes(normQuery)) return 1;
+    return 0;
+  };
+
+  return list.sort((a, b) => {
+    const aHasNutr = hasNutritionInfo(a) ? 1 : 0;
+    const bHasNutr = hasNutritionInfo(b) ? 1 : 0;
+    if (aHasNutr !== bHasNutr) return bHasNutr - aHasNutr;
+
+    const aScore = matchScore(a);
+    const bScore = matchScore(b);
+    if (aScore !== bScore) return bScore - aScore;
+
+    const aCust = a.isCustomizable ? 1 : 0;
+    const bCust = b.isCustomizable ? 1 : 0;
+    if (aCust !== bCust) return bCust - aCust;
+
+    return String(a.name ?? '').localeCompare(String(b.name ?? ''), undefined, {
+      numeric: true,
+      sensitivity: 'base',
+    });
+  });
+}
+
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 export const formatPrice = cents => dollars.format(cents / 100);
 
 export function formatCatalogPrice(item) {
-  if (!item) return 'Price unavailable';
+  if (!item) return 'Price not listed';
   if (typeof item.price === 'string' && item.price.trim()) {
     return item.priceUnit ? `${item.price} ${item.priceUnit}` : item.price;
   }
@@ -152,7 +402,7 @@ export function formatCatalogPrice(item) {
     }
     return `${formatPrice(item.priceRange.minCents)} – ${formatPrice(item.priceRange.maxCents)}`;
   }
-  return 'Price unavailable';
+  return 'Price not listed';
 }
 
 export function isCatalogUnauthorizedError(error) {
@@ -163,20 +413,20 @@ export function isCatalogNotFoundError(error) {
   return error instanceof DiningApiError && error.status === 404;
 }
 
-export function catalogErrorMessage(error, fallback = 'The food catalog is currently unavailable.') {
+export function catalogErrorMessage(error, fallback = 'Campus menu details are currently unavailable.') {
   if (!error) return '';
   if (error instanceof DiningApiError) {
     if (error.status === 403) {
-      return 'The structured food catalog requires an authorized API instance. Published campus dining hours and menus remain available.';
+      return 'Interactive menu nutrition and customization are currently unavailable. Published campus dining hours and menus remain available.';
     }
     if (error.status === 404) {
-      return 'This location does not have a structured food catalog entry. Published hours and external links remain available.';
+      return 'Interactive nutrition details are not listed for this location. Published hours and external brand links remain available above.';
     }
     if (error.status === 400 && error.apiMessage) {
       return error.apiMessage;
     }
     if (error.status === 502 || error.status === 503) {
-      return 'The food catalog service is temporarily unavailable. Please try again.';
+      return 'Menu nutrition data is temporarily unavailable. Please try again shortly.';
     }
     if (error.apiMessage) return error.apiMessage;
   }

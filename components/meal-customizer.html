@@ -1,39 +1,46 @@
 <section class="meal-customizer" aria-labelledby="customizer-heading" tabindex="-1" data-ref="panel">
   <div class="customizer-top-bar">
-    <div>
-      <p class="customizer-kicker">Food Catalog Item</p>
-      <h2 id="customizer-heading">((item ? item.name : 'Loading item…'))</h2>
+    <div class="customizer-title-wrap">
+      <h2 id="customizer-heading">((item ? item.name : 'Loading menu item…'))</h2>
+      <template data-if="item">
+        <p class="customizer-submeta">
+          <template data-if="hasListedPrice">
+            <strong class="customizer-price-highlight">{{displayPrice}}</strong>
+          </template>
+          <template data-else>
+            <span class="customizer-price-unlisted">Price not listed</span>
+          </template>
+          <template data-if="item.isCustomizable">
+            <span class="customizer-dot" aria-hidden="true">·</span>
+            <span>Customizable meal</span>
+          </template>
+        </p>
+      </template>
     </div>
     <button type="button" class="button customizer-close-btn" data-on:click="close">Close</button>
   </div>
 
   <template data-if="itemResource.initialPending || itemResource.refreshing">
-    <p class="resource-status" role="status">Loading item details and customization rules…</p>
+    <p class="resource-status" role="status">Loading menu details…</p>
     <loading-skeleton-component></loading-skeleton-component>
   </template>
 
   <template data-if="itemResource.error">
     <div class="catalog-notice catalog-notice-error" role="alert">
       <p>{{loadErrorMessage}}</p>
-      <button type="button" class="button" data-on:click="retryLoad">Retry item</button>
+      <button type="button" class="button" data-on:click="retryLoad">Try again</button>
     </div>
   </template>
 
   <template data-if="item">
-    <div class="customizer-meta-row">
-      <span class="catalog-badge" data-bind:data-variant="item.source === 'nutritionix' ? 'nutritionix' : 'scraped'">{{sourceLabel}}</span>
-      <span class="catalog-badge" data-bind:data-variant="item.isCustomizable ? 'customizable' : 'static'">{{customizationLabel}}</span>
-      <span class="customizer-price-highlight">{{displayPrice}}</span>
-    </div>
-
     <template data-if="item.description">
       <p class="customizer-description">{{item.description}}</p>
     </template>
 
-    <template data-if="dietaryBadges.length">
-      <ul class="catalog-tag-list" aria-label="Dietary attributes">
-        <template data-for="badge in dietaryBadges" data-key="badge">
-          <li class="catalog-badge" data-variant="dietary">{{badge}}</li>
+    <template data-if="dietaryLabels.length">
+      <ul class="catalog-dietary-list" aria-label="Dietary labels">
+        <template data-for="badge in dietaryLabels" data-key="badge">
+          <li class="catalog-dietary-pill">{{badge}}</li>
         </template>
       </ul>
     </template>
@@ -53,12 +60,12 @@
             </div>
           </div>
           <template data-if="canReset">
-            <button type="button" class="button" data-on:click="resetDefaults">Reset to defaults</button>
+            <button type="button" class="catalog-link-action" data-on:click="resetDefaults">Reset to defaults</button>
           </template>
         </div>
 
         <template data-if="calcPending">
-          <p class="resource-status calc-status" role="status">Updating nutrition from calculator…</p>
+          <p class="resource-status calc-status" role="status">Updating Nutrition Facts…</p>
         </template>
         <template data-if="calcError">
           <p class="catalog-notice catalog-notice-error" role="alert">{{calcError}}</p>
@@ -66,7 +73,7 @@
 
         <template data-if="groupViews.length">
           <div class="customizer-groups" aria-label="Meal customization options">
-            <h3>Customize Ingredients &amp; Portions</h3>
+            <h3>Customize Your Meal</h3>
             <template data-for="group in groupViews" data-key="group.renderKey">
               <fieldset class="customizer-group" data-bind:data-locked="group.disallowUserChange ? 'true' : 'false'">
                 <legend class="customizer-group-legend">
@@ -76,15 +83,9 @@
                 <template data-if="group.description">
                   <p class="customizer-group-desc">{{group.description}}</p>
                 </template>
-                <div class="customizer-group-flags">
-                  <template data-if="group.disallowUserChange">
-                    <span class="catalog-badge" data-variant="locked">Default ingredients only</span>
-                  </template>
-                  <template data-if="group.divideEvenly">
-                    <span class="catalog-badge" data-variant="info">Portion divided evenly</span>
-                  </template>
-                  <template data-if="group.portionsEnabled">
-                    <span class="catalog-badge" data-variant="info">Portion options</span>
+                <div class="customizer-group-meta">
+                  <template data-if="group.helperNote">
+                    <span class="customizer-group-note">{{group.helperNote}}</span>
                   </template>
                   <span class="customizer-selection-tally">{{group.selectionTally}}</span>
                 </div>
@@ -99,7 +100,7 @@
                           data-on:change="selectSingle(group.id, '')" />
                         <span class="choice-main">
                           <span class="choice-name">None</span>
-                          <span class="choice-sub">Exclude this group</span>
+                          <span class="choice-sub">Leave out this option</span>
                         </span>
                       </label>
                     </div>
@@ -118,7 +119,9 @@
                               {{choice.name}}
                               <template data-if="choice.isDefault"><span class="choice-default-tag">Default</span></template>
                             </span>
-                            <span class="choice-sub">{{choice.metaLine}}</span>
+                            <template data-if="choice.metaLine">
+                              <span class="choice-sub">{{choice.metaLine}}</span>
+                            </template>
                           </span>
                         </label>
                         <template data-if="choice.isSelected && choice.showPortionControl">
@@ -167,7 +170,9 @@
                               {{choice.name}}
                               <template data-if="choice.isDefault"><span class="choice-default-tag">Default</span></template>
                             </span>
-                            <span class="choice-sub">{{choice.metaLine}}</span>
+                            <template data-if="choice.metaLine">
+                              <span class="choice-sub">{{choice.metaLine}}</span>
+                            </template>
                           </span>
                         </label>
                         <template data-if="choice.isSelected && choice.showPortionControl">
@@ -206,7 +211,7 @@
 
         <template data-if="activeSelectionsList.length">
           <details class="customizer-detail-block">
-            <summary>Active meal ingredients ({{activeSelectionsList.length}})</summary>
+            <summary>Selected ingredients ({{activeSelectionsList.length}})</summary>
             <ul class="active-selections-list">
               <template data-for="sel in activeSelectionsList" data-key="sel.key">
                 <li>
@@ -220,9 +225,9 @@
 
         <section class="customizer-detail-block" aria-labelledby="allergens-heading">
           <h3 id="allergens-heading">Reported Allergens</h3>
-          <template data-if="allergenRows.length">
+          <template data-if="allergenAnalysis.reportedAllergens.length">
             <ul class="allergen-report-list">
-              <template data-for="entry in allergenRows" data-key="entry.key">
+              <template data-for="entry in allergenAnalysis.reportedAllergens" data-key="entry.key">
                 <li>
                   <span class="allergen-pill">{{entry.label}}</span>
                   <template data-if="entry.sourcesText">
@@ -232,16 +237,22 @@
               </template>
             </ul>
           </template>
-          <template data-else>
-            <template data-if="scrapedAllergensText">
-              <p class="customizer-text-block">{{scrapedAllergensText}}</p>
-            </template>
-            <template data-else>
-              <p class="customizer-muted-note">{{noAllergensMessage}}</p>
-            </template>
+          <template data-if="allergenAnalysis.statusMessage">
+            <p class="customizer-muted-note">{{allergenAnalysis.statusMessage}}</p>
           </template>
           <p class="customizer-disclaimer">Allergen disclosures reflect published ingredient records and do not guarantee the absence of cross-contact.</p>
         </section>
+
+        <template data-if="ingredientNotes.length">
+          <section class="customizer-detail-block" aria-labelledby="dietary-notes-heading">
+            <h3 id="dietary-notes-heading">Dietary &amp; Ingredient Notes</h3>
+            <ul class="dietary-notes-list">
+              <template data-for="note in ingredientNotes" data-key="note">
+                <li>{{note}}</li>
+              </template>
+            </ul>
+          </section>
+        </template>
 
         <section class="customizer-detail-block" aria-labelledby="ingredients-heading">
           <h3 id="ingredients-heading">Ingredient Statement</h3>
@@ -253,13 +264,13 @@
             </ul>
           </template>
           <template data-else>
-            <p class="customizer-muted-note">Ingredient statement unavailable for this item.</p>
+            <p class="customizer-muted-note">Ingredient statement is not listed for this item.</p>
           </template>
         </section>
 
         <template data-if="placementViews.length">
           <section class="customizer-detail-block" aria-labelledby="placements-heading">
-            <h3 id="placements-heading">Where This Item Is Served</h3>
+            <h3 id="placements-heading">Available At</h3>
             <ul class="placement-list">
               <template data-for="place in placementViews" data-key="place.key">
                 <li>
@@ -273,11 +284,14 @@
         </template>
       </div>
 
-      <aside class="customizer-sidebar-col" aria-label="Nutrition Facts and Meal Planner actions">
+      <aside class="customizer-sidebar-col" aria-label="Nutrition Facts and Meal Planner">
         <div class="nutrition-facts-card" aria-labelledby="nf-title">
           <template data-if="nutritionFacts">
             <h3 id="nf-title" class="nf-title">Nutrition Facts</h3>
             <p class="nf-serving-line">{{servingSummary}}</p>
+            <template data-if="needsIngredientSelection">
+              <p class="nf-select-prompt">Choose ingredients on the left to calculate Nutrition Facts for your custom meal.</p>
+            </template>
             <div class="nf-thick-bar" aria-hidden="true"></div>
             <div class="nf-calories-row">
               <div>
@@ -335,7 +349,7 @@
           </template>
           <template data-else>
             <h3 id="nf-title" class="nf-title">Nutrition Facts</h3>
-            <p class="nf-unavailable-msg">Nutritional information is not available for this TTU menu item. Published prices and menu details are preserved without inventing nutritional values.</p>
+            <p class="nf-unavailable-msg">Nutritional information is not available for this menu item. Published prices and menu details are shown without estimating missing nutrition values.</p>
           </template>
         </div>
 
@@ -360,7 +374,7 @@
             <button type="submit" class="button button-primary planner-add-submit" data-bind:disabled="calcPending">
               Add to Meal Planner
             </button>
-            <p class="customizer-disclaimer">Planned meals are saved locally in this browser for your Planner calendar.</p>
+            <p class="customizer-disclaimer">Saved locally in this browser for your Planner calendar.</p>
           </form>
           <template data-if="addedMessage">
             <div class="planner-added-banner" role="status">

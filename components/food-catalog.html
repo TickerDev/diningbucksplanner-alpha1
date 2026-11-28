@@ -1,22 +1,22 @@
 <section class="food-catalog rule-section" id="food-catalog-section" aria-labelledby="catalog-heading">
-  <div class="catalog-header">
+  <header class="catalog-header">
     <div>
       <h2 id="catalog-heading">{{sectionHeading}}</h2>
       <p class="catalog-subtitle">{{sectionSubtitle}}</p>
     </div>
-    <template data-if="usingLocalApi">
-      <p class="catalog-api-pill">Local API: {{apiBaseUrl}}</p>
+    <template data-if="!isScoped && selectedLocationId">
+      <button type="button" class="button catalog-back-btn" data-on:click="clearLocation">← All dining locations</button>
     </template>
-  </div>
+  </header>
 
   <template data-if="isInitialLoading">
-    <p class="resource-status" role="status">Loading structured food catalog…</p>
+    <p class="resource-status" role="status">Loading campus menus…</p>
     <loading-skeleton-component></loading-skeleton-component>
   </template>
 
   <template data-if="isUnauthorized">
     <div class="catalog-notice" role="status">
-      <p><strong>Food Catalog Unavailable (Authorization Required)</strong></p>
+      <p><strong>Interactive Menu Nutrition Unavailable</strong></p>
       <p>{{primaryErrorMessage}}</p>
     </div>
   </template>
@@ -30,98 +30,102 @@
   <template data-if="isGeneralError">
     <div class="catalog-notice catalog-notice-error" role="alert">
       <p>{{primaryErrorMessage}}</p>
-      <button type="button" class="button" data-on:click="retryCatalog">Retry food catalog</button>
+      <button type="button" class="button" data-on:click="retryCatalog">Try again</button>
     </div>
   </template>
 
   <template data-if="catalogAvailable">
-    <template data-if="coverageStats.length">
-      <dl class="catalog-stats-strip" aria-label="Food catalog coverage summary">
-        <template data-for="stat in coverageStats" data-key="stat.label">
-          <div class="catalog-stat-item">
-            <dt>{{stat.label}}</dt>
-            <dd>{{stat.value}}</dd>
-          </div>
-        </template>
-      </dl>
-    </template>
-
-    <div class="catalog-filters" role="search" aria-label="Search and filter food catalog">
-      <div class="catalog-filter-grid">
+    <div class="catalog-search-bar" role="search" aria-label="Search campus foods and menus">
+      <div class="catalog-search-row">
         <div class="form-field catalog-search-field">
-          <label for="catalog-search-input">Search foods</label>
+          <label for="catalog-search-input">((selectedLocationName ? 'Search ' + selectedLocationName : 'Search all campus foods'))</label>
           <input id="catalog-search-input" class="control" type="search"
-            placeholder="e.g. Burger, Salad, Quesadilla, Coffee"
+            placeholder="Search burgers, salads, coffee, or dining items…"
             data-bind:value="searchInput"
             data-on:input="onSearchInput" />
         </div>
 
-        <template data-if="!isScoped">
-          <div class="form-field">
-            <label for="catalog-location-select">Dining location</label>
-            <select id="catalog-location-select" class="control"
-              data-model="selectedLocationId"
-              data-on:change="onLocationChange">
-              <option value="">All catalog locations</option>
-              <template data-for="loc in locationOptions" data-key="loc.id">
-                <option data-bind:value="loc.id">{{loc.optionLabel}}</option>
+        <template data-if="showStationPicker">
+          <div class="form-field catalog-station-field">
+            <label for="catalog-station-select">Station</label>
+            <select id="catalog-station-select" class="control"
+              data-model="selectedStationId"
+              data-on:change="resetPage">
+              <option value="">All stations</option>
+              <template data-if="diningStationOptions.length">
+                <optgroup label="Dining Stations">
+                  <template data-for="st in diningStationOptions" data-key="st.id">
+                    <option data-bind:value="st.id">{{st.optionLabel}}</option>
+                  </template>
+                </optgroup>
+              </template>
+              <template data-if="additionalSectionOptions.length">
+                <optgroup label="Additional Menu Sections">
+                  <template data-for="st in additionalSectionOptions" data-key="st.id">
+                    <option data-bind:value="st.id">{{st.optionLabel}}</option>
+                  </template>
+                </optgroup>
               </template>
             </select>
           </div>
         </template>
-
-        <div class="form-field">
-          <label for="catalog-station-select">Station or section</label>
-          <select id="catalog-station-select" class="control"
-            data-model="selectedStationId"
-            data-bind:disabled="!stationOptions.length"
-            data-on:change="resetPage">
-            <option value="">((stationOptions.length ? 'All stations' : 'Select a location first'))</option>
-            <template data-for="st in stationOptions" data-key="st.id">
-              <option data-bind:value="st.id">{{st.optionLabel}}</option>
-            </template>
-          </select>
-        </div>
-
-        <div class="form-field">
-          <label for="catalog-source-select">Catalog source</label>
-          <select id="catalog-source-select" class="control"
-            data-model="sourceFilter"
-            data-on:change="resetPage">
-            <option value="">All items (Nutritionix + TTU menu)</option>
-            <option value="nutritionix">Nutritionix catalog</option>
-            <option value="ttu-menu">TTU menu (scraped only)</option>
-          </select>
-        </div>
       </div>
 
-      <div class="catalog-filter-toggles">
-        <label class="catalog-checkbox-label">
-          <input type="checkbox" data-model="customizableOnly" data-on:change="resetPage" />
-          Customizable meals only
+      <div class="catalog-filter-strip">
+        <label class="catalog-check">
+          <input type="checkbox" data-model="nutritionOnly" data-on:change="resetPage" />
+          With nutrition info
         </label>
-        <label class="catalog-checkbox-label">
+        <label class="catalog-check">
+          <input type="checkbox" data-model="customizableOnly" data-on:change="resetPage" />
+          Customizable meals
+        </label>
+        <label class="catalog-check">
           <input type="checkbox" data-model="pricedOnly" data-on:change="resetPage" />
-          Priced items only
+          With listed prices
         </label>
         <template data-if="hasActiveFilters">
-          <button type="button" class="button catalog-clear-btn" data-on:click="clearFilters">Clear filters</button>
+          <button type="button" class="catalog-link-action" data-on:click="clearFilters">Reset filters</button>
         </template>
       </div>
 
-      <template data-if="allergenFilterOptions.length">
-        <details class="catalog-allergen-filter">
-          <summary>Exclude allergens ((excludedAllergens.length ? '(' + excludedAllergens.length + ' active)' : ''))</summary>
-          <div class="catalog-allergen-grid">
-            <template data-for="allergen in allergenFilterOptions" data-key="allergen.key">
-              <label class="catalog-checkbox-label">
-                <input type="checkbox"
-                  data-bind:value="allergen.key"
-                  data-model="excludedAllergens"
-                  data-on:change="resetPage" />
-                {{allergen.label}}
-              </label>
+      <template data-if="trueAllergenOptions.length || dietaryFilterOptions.length">
+        <details class="catalog-preferences-panel">
+          <summary>Allergens &amp; Dietary Preferences ((excludedAllergens.length ? '(' + excludedAllergens.length + ' selected)' : ''))</summary>
+          <div class="catalog-preferences-groups">
+            <template data-if="trueAllergenOptions.length">
+              <fieldset class="catalog-pref-group">
+                <legend>Avoid allergens</legend>
+                <div class="catalog-pref-grid">
+                  <template data-for="allergen in trueAllergenOptions" data-key="allergen.key">
+                    <label class="catalog-check">
+                      <input type="checkbox"
+                        data-bind:value="allergen.key"
+                        data-model="excludedAllergens"
+                        data-on:change="resetPage" />
+                      {{allergen.label}}
+                    </label>
+                  </template>
+                </div>
+              </fieldset>
             </template>
+            <template data-if="dietaryFilterOptions.length">
+              <fieldset class="catalog-pref-group">
+                <legend>Dietary preferences</legend>
+                <div class="catalog-pref-grid">
+                  <template data-for="pref in dietaryFilterOptions" data-key="pref.key">
+                    <label class="catalog-check">
+                      <input type="checkbox"
+                        data-bind:value="pref.key"
+                        data-model="excludedAllergens"
+                        data-on:change="resetPage" />
+                      {{pref.label}}
+                    </label>
+                  </template>
+                </div>
+              </fieldset>
+            </template>
+            <p class="catalog-pref-note">Filtering excludes items known to contain the selected ingredients and hides items without full allergen screening.</p>
           </div>
         </details>
       </template>
@@ -138,54 +142,109 @@
       </div>
     </template>
 
+    <!-- 1. DEFAULT LOCATION-FIRST DIRECTORY VIEW -->
+    <template data-if="isLocationDirectoryMode">
+      <div class="catalog-location-directory">
+        <h3 class="catalog-subhead">Choose a Dining Location</h3>
+        <ul class="catalog-venue-grid" role="list">
+          <template data-for="venue in physicalLocationCards" data-key="venue.id">
+            <li class="catalog-venue-item">
+              <button type="button" class="catalog-venue-card" data-on:click="pickLocation(venue.id)">
+                <span class="catalog-venue-thumb" aria-hidden="true">
+                  <span class="dining-image-fallback">TTU Dining</span>
+                  <template data-if="venue.image">
+                    <img class="catalog-venue-photo" data-bind:src="venue.image" data-on:error="hideFailedImage" alt="" loading="lazy" decoding="async" width="120" height="80" />
+                  </template>
+                </span>
+                <span class="catalog-venue-info">
+                  <span class="catalog-venue-name">{{venue.name}}</span>
+                  <template data-if="venue.building">
+                    <span class="catalog-venue-building">{{venue.building}}</span>
+                  </template>
+                  <span class="catalog-venue-meta">
+                    <template data-if="venue.status">
+                      <span class="dining-status" data-bind:data-status="venue.status.state">{{venue.status.label}}</span>
+                    </template>
+                    <span>{{venue.stationSummary}}</span>
+                  </span>
+                </span>
+                <img class="icon catalog-venue-chevron" src="assets/lucide/chevron-right.svg" alt="" />
+              </button>
+            </li>
+          </template>
+        </ul>
+
+        <template data-if="campusWideCards.length">
+          <h3 class="catalog-subhead catalog-subhead-spaced">Campus-Wide Beverages &amp; Grab &amp; Go</h3>
+          <ul class="catalog-campus-strip" role="list">
+            <template data-for="col in campusWideCards" data-key="col.id">
+              <li>
+                <button type="button" class="catalog-campus-link" data-on:click="pickLocation(col.id)">
+                  <span class="catalog-campus-name">{{col.displayName}}</span>
+                  <span class="catalog-campus-meta">{{col.stationSummary}}</span>
+                </button>
+              </li>
+            </template>
+          </ul>
+        </template>
+      </div>
+    </template>
+
+    <!-- 2. LOCATION STATION-FIRST BROWSE VIEW -->
     <template data-if="isStationBrowseMode">
-      <div class="catalog-browse-body">
+      <div class="catalog-station-view">
         <template data-if="locationDetailResource.initialPending || locationDetailResource.refreshing">
-          <p class="resource-status" role="status">Loading stations and food items…</p>
+          <p class="resource-status" role="status">Loading dining stations and menu items…</p>
           <loading-skeleton-component></loading-skeleton-component>
         </template>
         <template data-if="locationDetailResource.error">
           <div class="catalog-notice catalog-notice-error" role="alert">
             <p>{{locationErrorMessage}}</p>
-            <button type="button" class="button" data-on:click="retryLocation">Retry location catalog</button>
+            <button type="button" class="button" data-on:click="retryLocation">Try again</button>
           </div>
         </template>
-        <template data-if="activeLocationDetail">
-          <div class="catalog-results-header">
-            <p class="resource-status" role="status">
-              <strong>{{activeLocationDetail.name}}</strong> · {{activeLocationDetail.totalItems}} cataloged items across {{activeLocationDetail.stations.length}} stations &amp; sections
-            </p>
-            <template data-if="activeLocationDetail.description">
-              <p class="catalog-location-desc">{{activeLocationDetail.description}}</p>
-            </template>
-          </div>
 
-          <template data-if="directItemCards.length">
-            <details class="catalog-station-block" open>
+        <template data-if="activeLocationDetail">
+          <template data-if="!isScoped">
+            <div class="catalog-selected-banner">
+              <template data-if="selectedLocationPhoto">
+                <span class="catalog-selected-thumb" aria-hidden="true">
+                  <img class="catalog-venue-photo" data-bind:src="selectedLocationPhoto" data-on:error="hideFailedImage" alt="" loading="lazy" decoding="async" width="120" height="80" />
+                </span>
+              </template>
+              <div class="catalog-selected-text">
+                <h3>{{activeLocationDetail.name}}</h3>
+                <p class="resource-status" role="status">{{selectedLocationSummaryLine}}</p>
+                <template data-if="selectedLocationHoursHref">
+                  <a class="catalog-hours-link" data-bind:href="selectedLocationHoursHref">View hours, map &amp; location info</a>
+                </template>
+              </div>
+            </div>
+          </template>
+
+          <template data-if="directItemRows.length">
+            <details class="catalog-station-section" open>
               <summary class="catalog-station-summary">
-                <span class="catalog-station-title">General Items</span>
-                <span class="catalog-station-meta">{{directItemCards.length}} items</span>
+                <span class="catalog-station-title">Featured &amp; General Items</span>
+                <span class="catalog-station-count">((directItemRows.length === 1 ? '1 item' : directItemRows.length + ' items'))</span>
               </summary>
-              <ul class="catalog-item-grid" role="list">
-                <template data-for="item in directItemCards" data-key="item.id">
-                  <li class="catalog-item-card" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
-                    <div class="catalog-item-top">
-                      <h3 class="catalog-item-name">{{item.name}}</h3>
-                      <span class="catalog-item-price">{{item.priceText}}</span>
-                    </div>
-                    <div class="catalog-item-badges">
-                      <span class="catalog-badge" data-bind:data-variant="item.sourceVariant">{{item.sourceLabel}}</span>
-                      <template data-if="item.isCustomizable">
-                        <span class="catalog-badge" data-variant="customizable">Customizable</span>
+              <ul class="catalog-menu-list" role="list">
+                <template data-for="item in directItemRows" data-key="item.id">
+                  <li class="catalog-menu-row" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
+                    <div class="catalog-row-main">
+                      <div class="catalog-row-heading">
+                        <span class="catalog-row-name">{{item.name}}</span>
+                        <template data-if="item.hasPrice">
+                          <span class="catalog-row-price">{{item.priceText}}</span>
+                        </template>
+                      </div>
+                      <p class="catalog-row-details">{{item.metaLine}}</p>
+                      <template data-if="item.allergenSummary">
+                        <p class="catalog-row-allergens">{{item.allergenSummary}}</p>
                       </template>
                     </div>
-                    <p class="catalog-item-nutrition">{{item.nutritionLine}}</p>
-                    <template data-if="item.allergenLine">
-                      <p class="catalog-item-allergens">{{item.allergenLine}}</p>
-                    </template>
-                    <button type="button" class="button catalog-inspect-btn"
-                      data-on:click="selectItem(item.id)">
-                      ((item.isCustomizable ? 'Customize & Nutrition Facts' : 'View Nutrition & Details'))
+                    <button type="button" class="catalog-row-action" data-on:click="selectItem(item.id)">
+                      {{item.actionLabel}}
                     </button>
                   </li>
                 </template>
@@ -193,126 +252,137 @@
             </details>
           </template>
 
-          <template data-for="station in stationViews" data-key="station.id">
-            <details class="catalog-station-block" data-bind:open="station.defaultOpen">
-              <summary class="catalog-station-summary">
-                <span class="catalog-station-title">{{station.name}}</span>
-                <span class="catalog-station-meta">
-                  <span class="catalog-badge" data-bind:data-variant="station.sourceVariant">{{station.sourceLabel}}</span>
-                  <span>((station.itemCount === 1 ? '1 item' : station.itemCount + ' items'))</span>
-                </span>
-              </summary>
-              <template data-if="station.description">
-                <p class="catalog-station-desc">{{station.description}}</p>
+          <template data-if="diningStationViews.length">
+            <h3 class="catalog-subhead">Dining Stations</h3>
+            <template data-for="station in diningStationViews" data-key="station.id">
+              <details class="catalog-station-section" data-bind:open="station.defaultOpen">
+                <summary class="catalog-station-summary">
+                  <span class="catalog-station-title">{{station.name}}</span>
+                  <span class="catalog-station-count">((station.itemCount === 1 ? '1 item' : station.itemCount + ' items'))</span>
+                </summary>
+                <template data-if="station.description">
+                  <p class="catalog-station-desc">{{station.description}}</p>
+                </template>
+                <template data-if="station.items.length">
+                  <ul class="catalog-menu-list" role="list">
+                    <template data-for="item in station.items" data-key="item.id">
+                      <li class="catalog-menu-row" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
+                        <div class="catalog-row-main">
+                          <div class="catalog-row-heading">
+                            <span class="catalog-row-name">{{item.name}}</span>
+                            <template data-if="item.hasPrice">
+                              <span class="catalog-row-price">{{item.priceText}}</span>
+                            </template>
+                          </div>
+                          <p class="catalog-row-details">{{item.metaLine}}</p>
+                          <template data-if="item.allergenSummary">
+                            <p class="catalog-row-allergens">{{item.allergenSummary}}</p>
+                          </template>
+                        </div>
+                        <button type="button" class="catalog-row-action" data-on:click="selectItem(item.id)">
+                          {{item.actionLabel}}
+                        </button>
+                      </li>
+                    </template>
+                  </ul>
+                </template>
+                <template data-else>
+                  <p class="catalog-empty-inline">No items listed for this station.</p>
+                </template>
+              </details>
+            </template>
+          </template>
+
+          <template data-if="additionalSectionViews.length">
+            <div class="catalog-additional-block">
+              <h3 class="catalog-subhead">Additional Menu Sections</h3>
+              <p class="catalog-additional-note">Additional items published on Texas Tech dining menus. Nutritional details may not be available for every item.</p>
+              <template data-for="section in additionalSectionViews" data-key="section.id">
+                <details class="catalog-station-section catalog-station-secondary">
+                  <summary class="catalog-station-summary">
+                    <span class="catalog-station-title">{{section.name}}</span>
+                    <span class="catalog-station-count">((section.itemCount === 1 ? '1 item' : section.itemCount + ' items'))</span>
+                  </summary>
+                  <ul class="catalog-menu-list" role="list">
+                    <template data-for="item in section.items" data-key="item.id">
+                      <li class="catalog-menu-row" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
+                        <div class="catalog-row-main">
+                          <div class="catalog-row-heading">
+                            <span class="catalog-row-name">{{item.name}}</span>
+                            <template data-if="item.hasPrice">
+                              <span class="catalog-row-price">{{item.priceText}}</span>
+                            </template>
+                          </div>
+                          <p class="catalog-row-details">{{item.metaLine}}</p>
+                          <template data-if="item.allergenSummary">
+                            <p class="catalog-row-allergens">{{item.allergenSummary}}</p>
+                          </template>
+                        </div>
+                        <button type="button" class="catalog-row-action" data-on:click="selectItem(item.id)">
+                          {{item.actionLabel}}
+                        </button>
+                      </li>
+                    </template>
+                  </ul>
+                </details>
               </template>
-              <template data-if="station.items.length">
-                <ul class="catalog-item-grid" role="list">
-                  <template data-for="item in station.items" data-key="item.id">
-                    <li class="catalog-item-card" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
-                      <div class="catalog-item-top">
-                        <h3 class="catalog-item-name">{{item.name}}</h3>
-                        <span class="catalog-item-price">{{item.priceText}}</span>
-                      </div>
-                      <div class="catalog-item-badges">
-                        <span class="catalog-badge" data-bind:data-variant="item.sourceVariant">{{item.sourceLabel}}</span>
-                        <template data-if="item.isCustomizable">
-                          <span class="catalog-badge" data-variant="customizable">Customizable</span>
-                        </template>
-                      </div>
-                      <p class="catalog-item-nutrition">{{item.nutritionLine}}</p>
-                      <template data-if="item.allergenLine">
-                        <p class="catalog-item-allergens">{{item.allergenLine}}</p>
-                      </template>
-                      <button type="button" class="button catalog-inspect-btn"
-                        data-on:click="selectItem(item.id)">
-                        ((item.isCustomizable ? 'Customize & Nutrition Facts' : 'View Nutrition & Details'))
-                      </button>
-                    </li>
-                  </template>
-                </ul>
-              </template>
-              <template data-else>
-                <p class="catalog-empty-inline">No items listed in this station.</p>
-              </template>
-            </details>
+            </div>
           </template>
         </template>
       </div>
     </template>
 
-    <template data-else>
-      <div class="catalog-search-body">
-        <template data-if="!hasActiveFilters && !isScoped && !selectedLocationId">
-          <div class="catalog-locations-overview">
-            <h3>Browse by Dining Location &amp; Campus-Wide Collection</h3>
-            <ul class="catalog-location-cards" role="list">
-              <template data-for="loc in locationOptions" data-key="loc.id">
-                <li>
-                  <button type="button" class="catalog-loc-card-btn" data-on:click="pickLocation(loc.id)">
-                    <span class="catalog-loc-card-title">{{loc.name}}</span>
-                    <span class="catalog-loc-card-meta">{{loc.summaryLine}}</span>
-                  </button>
-                </li>
-              </template>
-            </ul>
-          </div>
-        </template>
+    <!-- 3. SEARCH & FILTERED RESULTS VIEW (NUTRITION-FIRST RANKED) -->
+    <template data-if="isSearchMode">
+      <div class="catalog-search-results">
+        <p class="resource-status catalog-results-summary" role="status">{{searchResultsSummary}}</p>
 
-        <div class="catalog-results-header">
-          <p class="resource-status" role="status">{{searchResultsSummary}}</p>
-        </div>
-
-        <template data-if="itemsResource.initialPending || itemsResource.refreshing">
+        <template data-if="searchResource.initialPending || searchResource.refreshing">
           <loading-skeleton-component></loading-skeleton-component>
         </template>
 
-        <template data-if="itemsResource.error">
+        <template data-if="searchResource.error">
           <div class="catalog-notice catalog-notice-error" role="alert">
             <p>{{itemsErrorMessage}}</p>
-            <button type="button" class="button" data-on:click="retryItems">Retry search</button>
+            <button type="button" class="button" data-on:click="retryItems">Try again</button>
           </div>
         </template>
 
-        <template data-if="!itemsResource.pending && !itemsResource.error && searchItemCards.length === 0">
+        <template data-if="!searchResource.pending && !searchResource.error && pagedSearchRows.length === 0">
           <p class="dining-no-results">
-            No food items match these filters.
-            <template data-if="hasActiveFilters">
-              <button type="button" class="button" data-on:click="clearFilters">Clear filters</button>
-            </template>
+            No matching menu items found.
+            <button type="button" class="button" data-on:click="clearFilters">Reset filters</button>
           </p>
         </template>
 
-        <template data-if="searchItemCards.length">
-          <ul class="catalog-item-grid" role="list">
-            <template data-for="item in searchItemCards" data-key="item.id">
-              <li class="catalog-item-card" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
-                <div class="catalog-item-top">
-                  <h3 class="catalog-item-name">{{item.name}}</h3>
-                  <span class="catalog-item-price">{{item.priceText}}</span>
-                </div>
-                <div class="catalog-item-badges">
-                  <span class="catalog-badge" data-bind:data-variant="item.sourceVariant">{{item.sourceLabel}}</span>
-                  <template data-if="item.isCustomizable">
-                    <span class="catalog-badge" data-variant="customizable">Customizable</span>
+        <template data-if="pagedSearchRows.length">
+          <ul class="catalog-menu-list catalog-search-list" role="list">
+            <template data-for="item in pagedSearchRows" data-key="item.id">
+              <li class="catalog-menu-row" data-bind:data-active="item.id === selectedItemId ? 'true' : 'false'">
+                <div class="catalog-row-main">
+                  <div class="catalog-row-heading">
+                    <span class="catalog-row-name">{{item.name}}</span>
+                    <template data-if="item.hasPrice">
+                      <span class="catalog-row-price">{{item.priceText}}</span>
+                    </template>
+                  </div>
+                  <template data-if="item.locationsLine">
+                    <p class="catalog-row-location">{{item.locationsLine}}</p>
+                  </template>
+                  <p class="catalog-row-details">{{item.metaLine}}</p>
+                  <template data-if="item.allergenSummary">
+                    <p class="catalog-row-allergens">{{item.allergenSummary}}</p>
                   </template>
                 </div>
-                <template data-if="item.locationsLine">
-                  <p class="catalog-item-locations">{{item.locationsLine}}</p>
-                </template>
-                <p class="catalog-item-nutrition">{{item.nutritionLine}}</p>
-                <template data-if="item.allergenLine">
-                  <p class="catalog-item-allergens">{{item.allergenLine}}</p>
-                </template>
-                <button type="button" class="button catalog-inspect-btn"
-                  data-on:click="selectItem(item.id)">
-                  ((item.isCustomizable ? 'Customize & Nutrition Facts' : 'View Nutrition & Details'))
+                <button type="button" class="catalog-row-action" data-on:click="selectItem(item.id)">
+                  {{item.actionLabel}}
                 </button>
               </li>
             </template>
           </ul>
 
           <template data-if="showPagination">
-            <nav class="catalog-pagination" aria-label="Catalog pagination">
+            <nav class="catalog-pagination" aria-label="Search results pagination">
               <button type="button" class="button" data-bind:disabled="!canPrevPage" data-on:click="prevPage">Previous</button>
               <span class="catalog-page-info">{{pageLabel}}</span>
               <button type="button" class="button" data-bind:disabled="!canNextPage" data-on:click="nextPage">Next</button>
@@ -321,5 +391,7 @@
         </template>
       </div>
     </template>
+
+    <p class="catalog-attribution">Menu listings, hours, and prices are published by Texas Tech Hospitality Services. Interactive Nutrition Facts and allergen data are provided through the campus nutrition catalog.</p>
   </template>
 </section>

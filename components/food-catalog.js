@@ -1,54 +1,85 @@
 import {
   catalogErrorMessage,
+  diningAvailability,
   diningClient,
+  diningInfoLink,
+  diningResource,
+  foodItemActionLabel,
   formatAllergenName,
   formatCatalogPrice,
-  getDiningApiBaseUrl,
+  formatDietaryFilterLabel,
+  hasNutritionInfo,
   isCatalogNotFoundError,
   isCatalogUnauthorizedError,
-  isLocalApiOverride,
+  isDietaryPreferenceKey,
+  parseScrapedAllergensAndDietary,
+  rankSearchItems,
+  splitLocationStations,
 } from '../js/dining-data.js';
 
-const PAGE_LIMIT = 48;
+const PAGE_SIZE = 24;
+const SEARCH_FETCH_LIMIT = 200;
 
-function formatSummaryLine(item) {
-  const ns = item.nutritionSummary;
-  if (!ns) return 'Nutrition unavailable (TTU menu item)';
+function formatItemMetaLine(item) {
   const parts = [];
-  if (Number.isFinite(ns.calories)) parts.push(`${Math.round(ns.calories)} cal`);
-  if (Number.isFinite(ns.protein)) parts.push(`${Math.round(ns.protein)}g protein`);
-  if (Number.isFinite(ns.carbs)) parts.push(`${Math.round(ns.carbs)}g carbs`);
-  if (Number.isFinite(ns.fat)) parts.push(`${Math.round(ns.fat)}g fat`);
-  return parts.length ? parts.join(' · ') : 'Nutrition unavailable';
+  const ns = item.nutritionSummary;
+  if (ns && Object.values(ns).some(v => Number.isFinite(v))) {
+    if (Number.isFinite(ns.calories)) parts.push(`${Math.round(ns.calories)} cal`);
+    if (Number.isFinite(ns.protein)) parts.push(`${Math.round(ns.protein)}g protein`);
+    if (Number.isFinite(ns.carbs)) parts.push(`${Math.round(ns.carbs)}g carbs`);
+    if (Number.isFinite(ns.fat)) parts.push(`${Math.round(ns.fat)}g fat`);
+  } else {
+    parts.push('Nutrition info not listed');
+  }
+
+  if (item.isCustomizable) {
+    parts.push('Customizable');
+  }
+
+  // Include dietary labels extracted cleanly (never shown under allergens)
+  const parsed = parseScrapedAllergensAndDietary(item.allergensText ?? '', item.dietary ?? null);
+  for (const label of parsed.dietaryLabels) {
+    parts.push(label);
+  }
+  return parts.join(' · ');
 }
 
-function formatAllergenLine(item) {
+function formatItemAllergenSummary(item) {
   if (Array.isArray(item.containsAllergens) && item.containsAllergens.length) {
-    const names = item.containsAllergens.slice(0, 5).map(formatAllergenName);
-    const extra = item.containsAllergens.length > 5 ? ` +${item.containsAllergens.length - 5}` : '';
-    return `Allergens: ${names.join(', ')}${extra}`;
+    const trueAllergens = item.containsAllergens.filter(key => !isDietaryPreferenceKey(key));
+    if (!trueAllergens.length) return '';
+    const names = trueAllergens.slice(0, 5).map(formatAllergenName);
+    const extra = trueAllergens.length > 5 ? ` +${trueAllergens.length - 5}` : '';
+    return `Contains: ${names.join(', ')}${extra}`;
   }
   if (typeof item.allergensText === 'string' && item.allergensText.trim()) {
-    return `Allergens: ${item.allergensText.trim()}`;
+    const parsed = parseScrapedAllergensAndDietary(item.allergensText, item.dietary ?? null);
+    if (parsed.allergens.length) {
+      return `Menu note — Contains: ${parsed.allergens.join(', ')}`;
+    }
   }
   return '';
 }
 
-function toItemCard(item, locationNameById) {
+function toMenuRow(item, locationNameById) {
+  const priceText = formatCatalogPrice(item);
   const locationsLine = Array.isArray(item.locations) && item.locations.length
     ? item.locations.map(id => locationNameById.get(id) ?? id).join(' · ')
     : '';
   return {
     id: item.id,
     name: item.name,
-    isCustomizable: Boolean(item.isCustomizable),
-    sourceVariant: item.source === 'nutritionix' ? 'nutritionix' : 'scraped',
-    sourceLabel: item.source === 'nutritionix' ? 'Nutritionix' : 'TTU Menu',
-    priceText: formatCatalogPrice(item),
-    nutritionLine: formatSummaryLine(item),
-    allergenLine: formatAllergenLine(item),
+    hasPrice: priceText !== 'Price not listed',
+    priceText,
+    metaLine: formatItemMetaLine(item),
+    allergenSummary: formatItemAllergenSummary(item),
     locationsLine,
+    actionLabel: foodItemActionLabel(item),
   };
+}
+
+function cleanCampusWideTitle(name) {
+  return String(name ?? '').replace(/^Campus Wide\s*-\s*/i, '').trim() || name;
 }
 
 export default ({ props, state, resource, onCleanup }) => {
@@ -60,13 +91,12 @@ export default ({ props, state, resource, onCleanup }) => {
   state.searchQuery = '';
   state.selectedLocationId = '';
   state.selectedStationId = '';
-  state.sourceFilter = '';
+  state.nutritionOnly = false;
   state.customizableOnly = false;
   state.pricedOnly = false;
   state.excludedAllergens = [];
-  state.offset = 0;
+  state.pageIndex = 0;
   state.selectedItemId = initialItemParam;
-  state.lastAddedNotice = '';
 
   let searchTimer = null;
   onCleanup(() => {
@@ -76,21 +106,17 @@ export default ({ props, state, resource, onCleanup }) => {
   const isScopedMode = () => props.scoped === 'true' || props.scoped === true || Boolean(props.locationid);
   const resolveScopedId = () => props.locationid || scopedLocationParam;
 
-  // Overview resource (loads locations, stations, availableAllergens, and summary counts)
+  // Fetch campus dining metadata so location cards reuse existing TTU venue photography and live status.
+  const dining = diningResource(resource);
+
+  // Catalog overview (locations, stations, available allergen/dietary keys)
   const catalogResource = resource(
     () => true,
     (_, { signal }) => diningClient().getCatalog({ signal }),
     { initialValue: null, onError() {} },
   );
 
-  // Coverage report (only in directory mode for aggregate metrics)
-  const coverageResource = resource(
-    () => !isScopedMode(),
-    (shouldLoad, { signal }) => (shouldLoad ? diningClient().getCatalogCoverage({ signal }) : null),
-    { initialValue: null, onError() {} },
-  );
-
-  // Location detail resource (used when browsing a single location by stations)
+  // Selected location detail (stations & items)
   const locationDetailResource = resource(
     () => {
       if (isScopedMode()) return resolveScopedId() || null;
@@ -100,38 +126,70 @@ export default ({ props, state, resource, onCleanup }) => {
     { initialValue: null, onError() {} },
   );
 
-  // Filtered / searched items resource (used whenever search, filters, station, or all-locations view is active)
-  const itemsResource = resource(
+  // Ranked search/filter resource: fetches nutrition-backed items first, then additional menu items
+  // so general food search always prioritizes items with nutritional information.
+  const searchResource = resource(
     () => {
       const scoped = isScopedMode();
       const loc = scoped ? resolveScopedId() : state.selectedLocationId;
       const hasFilters = Boolean(
         state.searchQuery ||
         state.selectedStationId ||
-        state.sourceFilter ||
+        state.nutritionOnly ||
         state.customizableOnly ||
         state.pricedOnly ||
         state.excludedAllergens.length > 0,
       );
 
-      // In station browse mode (a specific location with no filters), locationDetailResource owns the listing.
-      if (loc && !hasFilters) return null;
+      if (!hasFilters) return null;
 
       return JSON.stringify({
         location: loc || undefined,
         station: state.selectedStationId || undefined,
-        source: state.sourceFilter || undefined,
+        nutritionOnly: state.nutritionOnly,
         customizable: state.customizableOnly ? true : undefined,
         priced: state.pricedOnly ? true : undefined,
         q: state.searchQuery || undefined,
         excludeAllergens: state.excludedAllergens.length ? state.excludedAllergens : undefined,
-        limit: PAGE_LIMIT,
-        offset: state.offset,
       });
     },
-    (serialized, { signal }) => {
+    async (serialized, { signal }) => {
       if (!serialized) return null;
-      return diningClient().getCatalogItems(JSON.parse(serialized), { signal });
+      const query = JSON.parse(serialized);
+      const api = diningClient();
+      const sharedParams = {
+        location: query.location,
+        station: query.station,
+        customizable: query.customizable,
+        priced: query.priced,
+        q: query.q,
+        excludeAllergens: query.excludeAllergens,
+        limit: SEARCH_FETCH_LIMIT,
+        offset: 0,
+      };
+
+      const wantsOnlyNutrition = Boolean(query.nutritionOnly || query.customizable || query.excludeAllergens?.length);
+      if (wantsOnlyNutrition) {
+        const nix = await api.getCatalogItems({ ...sharedParams, source: 'nutritionix' }, { signal });
+        const ranked = rankSearchItems(nix.items.filter(hasNutritionInfo), query.q);
+        return {
+          items: ranked,
+          total: nix.total,
+          truncated: nix.total > nix.items.length,
+        };
+      }
+
+      const [nix, ttu] = await Promise.all([
+        api.getCatalogItems({ ...sharedParams, source: 'nutritionix' }, { signal }),
+        api.getCatalogItems({ ...sharedParams, source: 'ttu-menu' }, { signal }),
+      ]);
+
+      const combined = rankSearchItems([...nix.items, ...ttu.items], query.q);
+      return {
+        items: combined,
+        total: nix.total + ttu.total,
+        truncated: nix.total > nix.items.length || ttu.total > ttu.items.length,
+      };
     },
     { initialValue: null, onError() {} },
   );
@@ -142,12 +200,10 @@ export default ({ props, state, resource, onCleanup }) => {
       locationid: { type: 'string', default: '' },
     },
     state: {
+      dining,
       catalogResource,
-      coverageResource,
       locationDetailResource,
-      itemsResource,
-      apiBaseUrl: getDiningApiBaseUrl(),
-      usingLocalApi: isLocalApiOverride(),
+      searchResource,
     },
     computed: {
       isScoped() {
@@ -157,12 +213,12 @@ export default ({ props, state, resource, onCleanup }) => {
         return this.isScoped ? resolveScopedId() : this.selectedLocationId;
       },
       sectionHeading() {
-        return this.isScoped ? 'Food Catalog & Nutrition Calculator' : 'Structured Food Catalog & Nutrition Calculator';
+        return this.isScoped ? 'Menu & Nutrition Calculator' : 'Explore Campus Menus & Nutrition';
       },
       sectionSubtitle() {
         return this.isScoped
-          ? 'Browse all cataloged stations, customizable meals, Nutrition Facts, ingredients, allergens, and available prices independently of daily rotation.'
-          : 'Browse and customize foods across Texas Tech dining locations and stations independently of daily availability, with live FDA Nutrition Facts and allergen attribution.';
+          ? 'Browse dining stations, check FDA Nutrition Facts, customize ingredients, and add meals to your Planner.'
+          : 'Pick a dining hall to browse by station, or search across campus for menus, Nutrition Facts, and customizable meals.';
       },
       primaryError() {
         if (this.isScoped) {
@@ -193,17 +249,12 @@ export default ({ props, state, resource, onCleanup }) => {
         if (this.isScoped) return Boolean(this.locationDetailResource.value);
         return Boolean(this.catalogResource.value);
       },
-      coverageStats() {
-        if (this.isScoped) return [];
-        const summary = this.coverageResource.value?.summary ?? this.catalogResource.value?.summary;
-        if (!summary) return [];
-        return [
-          { label: 'Catalog locations', value: String(summary.locations ?? 0) },
-          { label: 'Stations & sections', value: String(summary.stations ?? 0) },
-          { label: 'Unique food items', value: String(summary.uniqueFoodItems ?? 0) },
-          { label: 'Customizable meals', value: String(summary.customizableMeals ?? 0) },
-          { label: 'Priced items', value: String(summary.totalPricedCatalogItems ?? 0) },
-        ];
+      diningById() {
+        const map = new Map();
+        for (const loc of this.dining.value?.locations ?? []) {
+          map.set(loc.id, loc);
+        }
+        return map;
       },
       locationNameById() {
         const map = new Map();
@@ -212,114 +263,196 @@ export default ({ props, state, resource, onCleanup }) => {
         }
         return map;
       },
-      locationOptions() {
-        return (this.catalogResource.value?.locations ?? []).map(loc => {
-          const scopeTag = loc.scope === 'campus-wide' ? 'Campus-wide · ' : '';
-          return {
-            id: loc.id,
-            name: loc.name,
-            optionLabel: `${loc.name} (${loc.itemCount} items)`,
-            summaryLine: `${scopeTag}${loc.stationCount} stations · ${loc.itemCount} items`,
-          };
-        });
+      selectedLocationName() {
+        if (this.isScoped) return this.locationDetailResource.value?.name ?? '';
+        return this.locationNameById.get(this.selectedLocationId) ?? '';
       },
-      stationOptions() {
-        if (this.isScoped) {
-          return (this.locationDetailResource.value?.stations ?? []).map(st => ({
-            id: st.id,
-            optionLabel: `${st.name} (${st.itemCount})`,
+      physicalLocationCards() {
+        const diningMap = this.diningById;
+        return (this.catalogResource.value?.locations ?? [])
+          .filter(loc => loc.scope !== 'campus-wide')
+          .map(loc => {
+            const matchedDining = (loc.diningLocationIds ?? [])
+              .map(id => diningMap.get(id))
+              .find(Boolean) ?? null;
+            const { diningStations } = splitLocationStations(loc.stations);
+            const stationCount = diningStations.length;
+            const stationLabel = stationCount === 1 ? '1 dining station' : `${stationCount} dining stations`;
+            return {
+              id: loc.id,
+              name: loc.name,
+              building: loc.building || matchedDining?.building || '',
+              image: matchedDining?.images?.[0] ?? null,
+              status: matchedDining ? diningAvailability(matchedDining) : null,
+              stationSummary: stationCount > 0 ? `${stationLabel} · ${loc.itemCount} items` : `${loc.itemCount} menu items`,
+            };
+          });
+      },
+      campusWideCards() {
+        return (this.catalogResource.value?.locations ?? [])
+          .filter(loc => loc.scope === 'campus-wide')
+          .map(loc => ({
+            id: loc.id,
+            displayName: cleanCampusWideTitle(loc.name),
+            stationSummary: `${loc.itemCount} items`,
           }));
+      },
+      selectedLocationMeta() {
+        const detail = this.activeLocationDetail;
+        if (!detail) return null;
+        const diningMap = this.diningById;
+        return (detail.diningLocationIds ?? []).map(id => diningMap.get(id)).find(Boolean) ?? null;
+      },
+      selectedLocationPhoto() {
+        return this.selectedLocationMeta?.images?.[0] ?? null;
+      },
+      selectedLocationHoursHref() {
+        const id = this.selectedLocationMeta?.id;
+        return id ? diningInfoLink(id) : '';
+      },
+      selectedLocationSummaryLine() {
+        const detail = this.activeLocationDetail;
+        if (!detail) return '';
+        const { diningStations, additionalSections } = splitLocationStations(detail.stations);
+        const parts = [];
+        if (detail.building) parts.push(detail.building);
+        if (diningStations.length) {
+          parts.push(diningStations.length === 1 ? '1 dining station' : `${diningStations.length} dining stations`);
         }
+        if (additionalSections.length) {
+          parts.push(
+            additionalSections.length === 1
+              ? '1 additional menu section'
+              : `${additionalSections.length} additional menu sections`,
+          );
+        }
+        return parts.join(' · ');
+      },
+      activeStationsSource() {
+        if (this.isScoped) return this.locationDetailResource.value?.stations ?? [];
         const loc = (this.catalogResource.value?.locations ?? []).find(l => l.id === this.selectedLocationId);
-        if (!loc) return [];
-        return (loc.stations ?? []).map(st => ({
+        return loc?.stations ?? [];
+      },
+      showStationPicker() {
+        return Boolean(this.effectiveLocationId) && this.activeStationsSource.length > 0;
+      },
+      diningStationOptions() {
+        const { diningStations } = splitLocationStations(this.activeStationsSource);
+        return diningStations.map(st => ({
           id: st.id,
           optionLabel: `${st.name} (${st.itemCount})`,
         }));
       },
-      allergenFilterOptions() {
-        const list = this.catalogResource.value?.availableAllergens ?? [];
-        const excludedSet = new Set(this.excludedAllergens);
-        return list.map(key => ({
-          key,
-          label: formatAllergenName(key),
-          excluded: excludedSet.has(key),
+      additionalSectionOptions() {
+        const { additionalSections } = splitLocationStations(this.activeStationsSource);
+        return additionalSections.map(st => ({
+          id: st.id,
+          optionLabel: `${st.name} (${st.itemCount})`,
         }));
+      },
+      trueAllergenOptions() {
+        const list = this.catalogResource.value?.availableAllergens ?? [];
+        return list
+          .filter(key => !isDietaryPreferenceKey(key))
+          .map(key => ({ key, label: formatAllergenName(key) }));
+      },
+      dietaryFilterOptions() {
+        const list = this.catalogResource.value?.availableAllergens ?? [];
+        return list
+          .filter(isDietaryPreferenceKey)
+          .map(key => ({ key, label: formatDietaryFilterLabel(key) }));
       },
       hasActiveFilters() {
         return Boolean(
           this.searchQuery ||
           this.selectedStationId ||
-          this.sourceFilter ||
+          this.nutritionOnly ||
           this.customizableOnly ||
           this.pricedOnly ||
           this.excludedAllergens.length > 0,
         );
       },
+      isSearchMode() {
+        return this.hasActiveFilters;
+      },
       isStationBrowseMode() {
-        return Boolean(this.effectiveLocationId) && !this.hasActiveFilters;
+        return !this.hasActiveFilters && Boolean(this.effectiveLocationId);
+      },
+      isLocationDirectoryMode() {
+        return !this.hasActiveFilters && !this.effectiveLocationId;
       },
       activeLocationDetail() {
-        const detail = this.locationDetailResource.value;
-        if (!detail) return null;
-        return detail;
+        return this.locationDetailResource.value ?? null;
       },
-      directItemCards() {
+      directItemRows() {
         const detail = this.activeLocationDetail;
         if (!detail || !Array.isArray(detail.directItems)) return [];
         const map = this.locationNameById;
-        return detail.directItems.map(item => toItemCard(item, map));
+        return detail.directItems.map(item => toMenuRow(item, map));
       },
-      stationViews() {
+      diningStationViews() {
         const detail = this.activeLocationDetail;
         if (!detail || !Array.isArray(detail.stations)) return [];
+        const { diningStations } = splitLocationStations(detail.stations);
         const map = this.locationNameById;
-        return detail.stations.map((station, index) => ({
+        return diningStations.map((station, index) => ({
           id: station.id,
           name: station.name,
           description: station.description,
-          sourceVariant: station.source === 'nutritionix' ? 'nutritionix' : 'scraped',
-          sourceLabel: station.source === 'nutritionix' ? 'Nutritionix station' : 'TTU menu section',
           itemCount: station.itemCount,
           defaultOpen: index < 2,
-          items: (station.items ?? []).map(item => toItemCard(item, map)),
+          items: (station.items ?? []).map(item => toMenuRow(item, map)),
+        }));
+      },
+      additionalSectionViews() {
+        const detail = this.activeLocationDetail;
+        if (!detail || !Array.isArray(detail.stations)) return [];
+        const { additionalSections } = splitLocationStations(detail.stations);
+        const map = this.locationNameById;
+        return additionalSections.map(section => ({
+          id: section.id,
+          name: section.name,
+          itemCount: section.itemCount,
+          items: (section.items ?? []).map(item => toMenuRow(item, map)),
         }));
       },
       locationErrorMessage() {
-        return catalogErrorMessage(this.locationDetailResource.error, 'Could not load catalog items for this location.');
+        return catalogErrorMessage(this.locationDetailResource.error, 'Could not load menu items for this location.');
       },
       itemsErrorMessage() {
-        return catalogErrorMessage(this.itemsResource.error, 'Could not search the food catalog.');
+        return catalogErrorMessage(this.searchResource.error, 'Could not search campus menus.');
       },
-      searchItemCards() {
-        const items = this.itemsResource.value?.items ?? [];
+      allRankedSearchRows() {
+        const items = this.searchResource.value?.items ?? [];
         const map = this.locationNameById;
-        return items.map(item => toItemCard(item, map));
+        return items.map(item => toMenuRow(item, map));
+      },
+      pagedSearchRows() {
+        const start = this.pageIndex * PAGE_SIZE;
+        return this.allRankedSearchRows.slice(start, start + PAGE_SIZE);
       },
       searchResultsSummary() {
-        const data = this.itemsResource.value;
-        if (!data) return this.itemsResource.pending ? 'Searching catalog…' : '';
-        if (data.total === 0) return '0 food items found';
-        const start = data.offset + 1;
-        const end = Math.min(data.offset + data.items.length, data.total);
-        return `Showing ${start}–${end} of ${data.total} cataloged items`;
+        const data = this.searchResource.value;
+        if (!data) return this.searchResource.pending ? 'Searching campus menus…' : '';
+        const count = data.items.length;
+        if (count === 0) return 'No matching items found.';
+        const start = this.pageIndex * PAGE_SIZE + 1;
+        const end = Math.min(start + PAGE_SIZE - 1, count);
+        const suffix = data.truncated ? ` (showing top ${count} of ${data.total} — narrow your search for more)` : '';
+        return `Showing ${start}–${end} of ${count} matching items, with nutrition-backed items first${suffix}.`;
       },
       showPagination() {
-        const total = this.itemsResource.value?.total ?? 0;
-        return total > PAGE_LIMIT;
+        return this.allRankedSearchRows.length > PAGE_SIZE;
       },
       canPrevPage() {
-        return this.offset > 0;
+        return this.pageIndex > 0;
       },
       canNextPage() {
-        const total = this.itemsResource.value?.total ?? 0;
-        return this.offset + PAGE_LIMIT < total;
+        return (this.pageIndex + 1) * PAGE_SIZE < this.allRankedSearchRows.length;
       },
       pageLabel() {
-        const total = this.itemsResource.value?.total ?? 0;
-        const currentPage = Math.floor(this.offset / PAGE_LIMIT) + 1;
-        const totalPages = Math.max(1, Math.ceil(total / PAGE_LIMIT));
-        return `Page ${currentPage} of ${totalPages}`;
+        const totalPages = Math.max(1, Math.ceil(this.allRankedSearchRows.length / PAGE_SIZE));
+        return `Page ${this.pageIndex + 1} of ${totalPages}`;
       },
     },
     actions: {
@@ -328,31 +461,35 @@ export default ({ props, state, resource, onCleanup }) => {
         clearTimeout(searchTimer);
         searchTimer = setTimeout(() => {
           this.searchQuery = this.searchInput.trim();
-          this.offset = 0;
+          this.pageIndex = 0;
         }, 200);
-      },
-      onLocationChange() {
-        this.selectedStationId = '';
-        this.offset = 0;
       },
       pickLocation(locationId) {
         this.selectedLocationId = locationId;
         this.selectedStationId = '';
-        this.offset = 0;
+        this.pageIndex = 0;
+      },
+      clearLocation() {
+        this.selectedLocationId = '';
+        this.selectedStationId = '';
+        this.pageIndex = 0;
       },
       resetPage() {
-        this.offset = 0;
+        this.pageIndex = 0;
       },
       clearFilters() {
         clearTimeout(searchTimer);
         this.searchInput = '';
         this.searchQuery = '';
         this.selectedStationId = '';
-        this.sourceFilter = '';
+        this.nutritionOnly = false;
         this.customizableOnly = false;
         this.pricedOnly = false;
         this.excludedAllergens = [];
-        this.offset = 0;
+        this.pageIndex = 0;
+      },
+      hideFailedImage(event) {
+        event.target.hidden = true;
       },
       selectItem(itemId) {
         this.selectedItemId = itemId;
@@ -360,31 +497,24 @@ export default ({ props, state, resource, onCleanup }) => {
       closeItem() {
         this.selectedItemId = '';
       },
-      onMealAdded(event) {
-        const meal = event?.detail;
-        if (meal?.name) {
-          this.lastAddedNotice = `Added ${meal.name} for ${meal.date}.`;
-        }
-      },
+      onMealAdded() {},
       prevPage() {
-        this.offset = Math.max(0, this.offset - PAGE_LIMIT);
+        if (this.pageIndex > 0) this.pageIndex -= 1;
       },
       nextPage() {
-        const total = this.itemsResource.value?.total ?? 0;
-        if (this.offset + PAGE_LIMIT < total) {
-          this.offset += PAGE_LIMIT;
+        if ((this.pageIndex + 1) * PAGE_SIZE < this.allRankedSearchRows.length) {
+          this.pageIndex += 1;
         }
       },
       retryCatalog() {
         catalogResource.retry();
         if (this.isScoped) locationDetailResource.retry();
-        else coverageResource.retry();
       },
       retryLocation() {
         locationDetailResource.retry();
       },
       retryItems() {
-        itemsResource.retry();
+        searchResource.retry();
       },
     },
   };

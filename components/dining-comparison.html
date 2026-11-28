@@ -1,91 +1,118 @@
-<section class="table-container rule-section" aria-labelledby="comparison-heading">
-  <h2 id="comparison-heading">Campus dining locations</h2>
-  <p class="resource-status" role="status">
-    <template data-if="dining.initialPending">Loading campus dining…</template>
-    <template data-if="dining.error">Campus dining could not load.</template>
-    <template data-if="dining.value && dining.value.stale">Some dining information may be out of date.</template>
-    <template data-if="dining.value && rows.length === 0">No dining locations are listed.</template>
-  </p>
-  <template data-if="dining.initialPending">
-    <loading-skeleton-component></loading-skeleton-component>
-  </template>
-  <template data-if="dining.error">
-    <button class="button" type="button" data-on:click="retryDining">Retry dining locations</button>
-  </template>
-  <template data-if="rows.length">
-    <table-frame-component>
-      <div class="table-scroll" role="region" aria-labelledby="comparison-heading" tabindex="0">
-        <table id="t" class="sortable-table">
-          <thead>
-            <tr>
-              <th scope="col" data-bind:aria-sort="sortColumn === 'name' ? sortDirection : null">
-                <button type="button" class="sort-button" data-on:click="sort('name')">Location <img class="icon" src="assets/lucide/arrow-up-down.svg" alt="" /></button>
-              </th>
-              <th scope="col">Scheduled availability</th>
-              <th scope="col" data-bind:aria-sort="sortColumn === 'price' ? sortDirection : null">
-                <button type="button" class="sort-button" data-on:click="sort('price')">Lowest listed item price <img class="icon" src="assets/lucide/arrow-up-down.svg" alt="" /></button>
-              </th>
-            </tr>
-          </thead>
+<div class="shell-width home-content">
+  <section class="home-welcome" aria-labelledby="home-welcome-heading">
+    <div class="home-welcome-copy">
+      <h1 id="home-welcome-heading">Dining Bucks overview</h1>
+      <p>Find campus dining locations, check menus and hours, and plan your Dining Bucks spending.</p>
+      <a class="button button-primary" href="dining-info.html">Explore campus dining <img class="icon" src="assets/lucide/chevron-right.svg" alt="" /></a>
+    </div>
+    <template data-if="dining.initialPending">
+      <div class="home-feature-placeholder" aria-hidden="true"></div>
+    </template>
+    <template data-if="featuredLocation">
+      <figure class="home-feature">
+        <img data-bind:src="featuredLocation.image" data-on:error="hideFeatureImage" alt="" fetchpriority="high" width="720" height="420" />
+        <p class="home-feature-fallback" aria-hidden="true">Dining location photo unavailable</p>
+        <figcaption>
+          <a data-bind:href="featuredLocation.href">{{featuredLocation.name}}</a>
+          <span>{{featuredLocation.building}}</span>
+        </figcaption>
+      </figure>
+    </template>
+  </section>
+
+  <slot name="projection"></slot>
+
+  <section class="home-dining" aria-label="Campus dining and nutrition">
+    <section class="table-container rule-section" aria-labelledby="comparison-heading">
+      <h2 id="comparison-heading">Campus dining locations</h2>
+      <p class="resource-status" role="status">
+        <template data-if="dining.initialPending">Loading campus dining…</template>
+        <template data-if="dining.error">Campus dining could not load.</template>
+        <template data-if="dining.value && dining.value.stale">Some dining information may be out of date.</template>
+        <template data-if="dining.value && rows.length === 0">No dining locations are listed.</template>
+      </p>
+      <template data-if="dining.initialPending">
+        <loading-skeleton-component></loading-skeleton-component>
+      </template>
+      <template data-if="dining.error">
+        <button class="button" type="button" data-on:click="retryDining">Retry dining locations</button>
+      </template>
+      <template data-if="rows.length">
+        <table-frame-component>
+          <div class="table-scroll" role="region" aria-labelledby="comparison-heading" tabindex="0">
+            <table id="t" class="sortable-table">
+              <thead>
+                <tr>
+                  <th scope="col" data-bind:aria-sort="sortColumn === 'name' ? sortDirection : null">
+                    <button type="button" class="sort-button" data-on:click="sort('name')">Location <img class="icon" src="assets/lucide/arrow-up-down.svg" alt="" /></button>
+                  </th>
+                  <th scope="col">Scheduled availability</th>
+                  <th scope="col" data-bind:aria-sort="sortColumn === 'price' ? sortDirection : null">
+                    <button type="button" class="sort-button" data-on:click="sort('price')">Lowest listed item price <img class="icon" src="assets/lucide/arrow-up-down.svg" alt="" /></button>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <template data-for="row in rows" data-key="row.id">
+                  <tr>
+                    <td><a data-bind:href="row.href">{{row.name}}</a><br><span class="location-building">{{row.building}}</span></td>
+                    <td><span class="dining-status" data-bind:data-status="row.status.state">{{row.status.label}}</span></td>
+                    <td>{{row.price}}</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+          </div>
+        </table-frame-component>
+      </template>
+      <a class="table-footer" href="dining-info.html">Campus dining hours and menus <img class="icon" src="assets/lucide/arrow-up-right.svg" alt="" /></a>
+    </section>
+
+    <section id="campus-menu-nutrition" class="nutrition-card-group rule-section">
+      <h2 class="nutrition-header">Campus menu nutrition</h2>
+      <p class="resource-status" role="status">
+        <template data-if="nutrition.initialPending">Loading nutrition…</template>
+        <template data-if="nutrition.error">Nutrition could not load.</template>
+        <template data-if="nutrition.value && nutrition.value.stale">Some nutrition information may be out of date.</template>
+        <template data-if="nutrition.value && nutritionOptions.length === 0">No nutrition records are listed.</template>
+      </p>
+      <template data-if="nutrition.initialPending">
+        <loading-skeleton-component></loading-skeleton-component>
+      </template>
+      <template data-if="nutrition.error">
+        <button class="button" type="button" data-on:click="retryNutrition">Retry nutrition</button>
+      </template>
+      <template data-if="nutritionOptions.length && dining.initialPending">
+        <p class="resource-status" role="status">Loading dining locations for nutrition…</p>
+      </template>
+      <template data-if="nutritionGroups.length">
+        <label for="dining-nutrition-location">Dining location</label>
+        <select class="control" id="dining-nutrition-location" data-on:change="chooseNutritionLocation">
+          <option value="" data-bind:selected="!activeNutritionLocation">Choose a dining location</option>
+          <template data-for="group in nutritionGroups" data-key="group.id">
+            <option data-bind:value="group.id" data-bind:selected="group.id === activeNutritionLocation">{{group.label}}</option>
+          </template>
+        </select>
+        <label for="dining-nutrition-item">Menu item</label>
+        <select class="control" id="dining-nutrition-item" data-model="nutritionId" data-bind:disabled="!activeNutritionLocation">
+          <option value="">((activeNutritionLocation ? 'Choose an item' : 'Choose a dining location first'))</option>
+          <template data-for="item in locationNutritionOptions" data-key="item.key">
+            <option data-bind:value="item.key">{{item.label}}</option>
+          </template>
+        </select>
+      </template>
+      <template data-if="nutritionItem">
+        <p>Serving size: ((nutritionItem.servingSize ?? 'Unavailable'))</p>
+        <table class="nutrition-table">
+          <thead><tr><th scope="col">Nutrient</th><th scope="col">Amount</th></tr></thead>
           <tbody>
-            <template data-for="row in rows" data-key="row.id">
-              <tr>
-                <td><a data-bind:href="row.href">{{row.name}}</a><br><span class="location-building">{{row.building}}</span></td>
-                <td><span class="dining-status" data-bind:data-status="row.status.state">{{row.status.label}}</span></td>
-                <td>{{row.price}}</td>
-              </tr>
+            <template data-for="nutrient in nutrientRows" data-key="nutrient.key">
+              <tr><th scope="row">{{nutrient.label}}</th><td>{{nutrient.amount}}</td></tr>
             </template>
           </tbody>
         </table>
-      </div>
-    </table-frame-component>
-  </template>
-  <a class="table-footer" href="dining-info.html">Campus dining hours and menus <img class="icon" src="assets/lucide/arrow-up-right.svg" alt="" /></a>
-</section>
-
-<section id="campus-menu-nutrition" class="nutrition-card-group rule-section">
-  <h2 class="nutrition-header">Campus menu nutrition</h2>
-  <p class="resource-status" role="status">
-    <template data-if="nutrition.initialPending">Loading nutrition…</template>
-    <template data-if="nutrition.error">Nutrition could not load.</template>
-    <template data-if="nutrition.value && nutrition.value.stale">Some nutrition information may be out of date.</template>
-    <template data-if="nutrition.value && nutritionOptions.length === 0">No nutrition records are listed.</template>
-  </p>
-  <template data-if="nutrition.initialPending">
-    <loading-skeleton-component></loading-skeleton-component>
-  </template>
-  <template data-if="nutrition.error">
-    <button class="button" type="button" data-on:click="retryNutrition">Retry nutrition</button>
-  </template>
-  <template data-if="nutritionOptions.length && dining.initialPending">
-    <p class="resource-status" role="status">Loading dining locations for nutrition…</p>
-  </template>
-  <template data-if="nutritionGroups.length">
-    <label for="dining-nutrition-location">Dining location</label>
-    <select class="control" id="dining-nutrition-location" data-on:change="chooseNutritionLocation">
-      <option value="" data-bind:selected="!activeNutritionLocation">Choose a dining location</option>
-      <template data-for="group in nutritionGroups" data-key="group.id">
-        <option data-bind:value="group.id" data-bind:selected="group.id === activeNutritionLocation">{{group.label}}</option>
+        <p>Published allergen information: ((nutritionItem.allergens ?? 'Unavailable'))</p>
       </template>
-    </select>
-    <label for="dining-nutrition-item">Menu item</label>
-    <select class="control" id="dining-nutrition-item" data-model="nutritionId" data-bind:disabled="!activeNutritionLocation">
-      <option value="">((activeNutritionLocation ? 'Choose an item' : 'Choose a dining location first'))</option>
-      <template data-for="item in locationNutritionOptions" data-key="item.key">
-        <option data-bind:value="item.key">{{item.label}}</option>
-      </template>
-    </select>
-  </template>
-  <template data-if="nutritionItem">
-    <p>Serving size: ((nutritionItem.servingSize ?? 'Unavailable'))</p>
-    <table class="nutrition-table">
-      <thead><tr><th scope="col">Nutrient</th><th scope="col">Amount</th></tr></thead>
-      <tbody>
-        <template data-for="nutrient in nutrientRows" data-key="nutrient.key">
-          <tr><th scope="row">{{nutrient.label}}</th><td>{{nutrient.amount}}</td></tr>
-        </template>
-      </tbody>
-    </table>
-    <p>Published allergen information: ((nutritionItem.allergens ?? 'Unavailable'))</p>
-  </template>
-</section>
+    </section>
+  </section>
+</div>

@@ -111,6 +111,7 @@ const app = Plain.createApp({
     'navbar-component',
     'footer-component',
     ...(activePage?.id === 'dining-info' ? ['dining-info-component'] : []),
+    ...(currentFile === 'index.html' ? ['dining-comparison-component'] : []),
   ],
   settings: { // Shared configuration available as settings.navigation in components.
     dates: {

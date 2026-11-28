@@ -21,6 +21,16 @@ export default ({ resource, state }) => {
   return {
     state: { dining, nutrition },
     computed: {
+      featuredLocation() {
+        const locations = this.dining.value?.locations ?? [];
+        const feature = locations.find(location => location.id === '23-at-sneed-sneed-hall' && location.images?.[0])
+          ?? locations.find(location => location.images?.[0]);
+        if (!feature) return null;
+        return {
+          name: feature.name, building: feature.building, image: feature.images[0],
+          href: diningInfoLink(feature.id),
+        };
+      },
       rows() {
         const direction = this.sortDirection === 'ascending' ? 1 : -1;
         return (this.dining.value?.locations ?? []).map(location => {
@@ -82,6 +92,9 @@ export default ({ resource, state }) => {
       },
     },
     actions: {
+      hideFeatureImage(event) {
+        event.target.hidden = true;
+      },
       chooseNutritionLocation(event) {
         this.nutritionLocation = event.target.value;
         this.nutritionId = '';

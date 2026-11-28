@@ -1,6 +1,6 @@
 # Your Dining Bucks Planner design system
 
-Students use this application to project Dining Bucks spending and compare campus dining options. Lead with the projection, then give the dining table the full content width. Keep published dining information distinct from sample planning and account data.
+Students use this application to project Dining Bucks spending and compare campus dining options. Lead Home with dining resources and a campus venue feature, then place the projection and full-width dining table below. Keep published dining information distinct from sample planning and account data.
 
 ## Official TTU references
 
@@ -35,7 +35,7 @@ Use locally bundled, SIL Open Font License Inter with Tahoma as the fallback. Th
 - The shared shell uses a black utility strip, white application masthead, separate breadcrumb, and charcoal footer. The masthead and footer identify Your Dining Bucks Planner as an independent student project. The utility link takes users to the official Hospitality Services website.
 - Display the application name in text. The previously supplied Double T remains in the repository asset history and is omitted from the rendered shell and venue chrome pending confirmation of written university approval. The prototype eRaider control remains text-labeled and disabled. Dining API photographs and source links retain their existing role as venue information.
 - Align header, breadcrumb, content, and footer to the same 1200px cap with 32px desktop and 16px mobile gutters. Use 8px spacing steps, thin neutral separators, and scarlet section rules on the projection and planner editor.
-- Home keeps the projection before the sortable comparison and nutrition lookup. Both weekly Balance charts share a scale. Planner keeps its financial overview above the calendar and selected-day editor. Dining Info keeps the filterable list and location detail keeps hours and menus beside imagery, description, and maps. Account forms retain their original fields and share the same shell and styling.
+- Home introduces a scarlet dining-link strip and an API-sourced venue photo before the projection, sortable comparison, and nutrition lookup. The venue feature uses the existing dining response. The projection stays in a caller-owned Plain slot with its original inputs and IDs. Both weekly Balance charts share a scale. Planner keeps its financial overview above the calendar and selected-day editor. Dining Info keeps the filterable list and location detail keeps hours and menus beside imagery, description, and maps. Account forms retain their original fields and share the same shell and styling.
 - Keep keyboard focus visible and preserve Plain loading placeholders, retry controls, and labels for error, empty, and stale states.
 
 ## Interaction states and data

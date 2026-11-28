@@ -101,7 +101,11 @@ const app = Plain.createApp({
     'loading-skeleton-component': { behavior: false },
     'navbar-component': { behavior: './navbar.js' },
     'footer-component': { behavior: './footer.js' },
-    'dining-comparison-component': { behavior: './dining-comparison.js' },
+    // Keep Home's template and behavior on the same cache revision.
+    'dining-comparison-component': {
+      url: './components/dining-comparison.html?v=home-landing-1',
+      behavior: './dining-comparison.js?v=home-landing-1',
+    },
     'dining-suggestions-component': { behavior: './dining-suggestions.js' },
     'dining-info-component': { behavior: './dining-info.js' },
     'dining-signup-component': { behavior: false },

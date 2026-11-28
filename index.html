@@ -29,12 +29,12 @@
     -->
     <!-- The page attribute binds the app's currentPage value to the component's page prop. -->
     <!-- Plain updates the prop automatically whenever currentPage changes. -->
-    <navbar-component page="{{currentPage}}"></navbar-component>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
     <main id="main-content" class="home-dashboard" tabindex="-1">
       <nav class="home-quick-links" aria-label="Dining resources">
         <div class="shell-width home-quick-links-inner">
           <a href="dining-info.html">Dining locations</a>
-          <a href="food-catalog.html">Food catalog</a>
+          <a href="food-catalog.html">Explore campus menus</a>
           <a href="https://www.depts.ttu.edu/hospitality/Dining-Hours-Temporary.php">Dining hours</a>
           <a href="#campus-menu-nutrition">Menu nutrition</a>
           <a href="#projection-heading">Dining Bucks planner</a>
@@ -110,6 +110,6 @@
       </dining-comparison-component>
     </main>
     <!-- Loads components/footer.html and footer.js, passing the same current-page value. -->
-    <footer-component page="{{currentPage}}"></footer-component>
+    <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
   </body>
 </html>

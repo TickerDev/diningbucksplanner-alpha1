@@ -284,9 +284,9 @@ export function analyzeItemAllergens(item, calcLine = null) {
     };
   }
 
-  // Scraped-only item without structured allergen screening
+  // Item without full structured allergen screening
   const reportedAllergens = scraped.allergens.map((label, idx) => ({
-    key: `scraped-${idx}-${label.toLowerCase()}`,
+    key: `menu-allergen-${idx}-${label.toLowerCase()}`,
     label,
     sourcesText: '',
   }));
@@ -298,8 +298,8 @@ export function analyzeItemAllergens(item, calcLine = null) {
     ingredientNotes,
     completeness: reportedAllergens.length > 0 ? 'incomplete' : 'unavailable',
     statusMessage: reportedAllergens.length > 0
-      ? 'Listed from TTU menu notes; full ingredient allergen screening is not available for this item.'
-      : 'Complete allergen information is not available for this item.',
+      ? 'Full ingredient-level allergen details are not available for this item.'
+      : 'Allergen information is not listed for this item.',
   };
 }
 
@@ -404,22 +404,116 @@ export function rankSearchItems(items, query = '') {
   });
 }
 
-export function foodItemLink(itemId, { locationId = '', from = '', diningId = '' } = {}) {
+/**
+ * Merge station lists for display so matching names across sources (e.g., duplicate "Pizza"
+ * or "Breakfast" headings) present as one unified dining station, while keeping actual dining
+ * stations clearly distinguished from additional menu categories without exposing source jargon.
+ */
+export function mergeLocationStations(stations) {
+  const { diningStations, additionalSections } = splitLocationStations(stations);
+  const byNormName = new Map();
+  const primaryStations = [];
+  const moreCategories = [];
+
+  for (const st of diningStations) {
+    const seen = new Set();
+    const items = [];
+    for (const item of st.items ?? []) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        items.push(item);
+      }
+    }
+    const merged = {
+      id: st.id,
+      stationIds: [st.id],
+      name: st.name,
+      description: st.description ?? null,
+      items,
+      itemCount: items.length || st.itemCount || 0,
+      isPrimary: true,
+    };
+    primaryStations.push(merged);
+    byNormName.set(String(st.name ?? '').trim().toLowerCase(), { merged, seen });
+  }
+
+  for (const sec of additionalSections) {
+    const key = String(sec.name ?? '').trim().toLowerCase();
+    if (byNormName.has(key)) {
+      const target = byNormName.get(key);
+      for (const item of sec.items ?? []) {
+        if (!target.seen.has(item.id)) {
+          target.seen.add(item.id);
+          target.merged.items.push(item);
+        }
+      }
+      target.merged.stationIds.push(sec.id);
+      target.merged.itemCount = target.merged.items.length || (target.merged.itemCount + (sec.itemCount ?? 0));
+      continue;
+    }
+
+    const seen = new Set();
+    const items = [];
+    for (const item of sec.items ?? []) {
+      if (!seen.has(item.id)) {
+        seen.add(item.id);
+        items.push(item);
+      }
+    }
+    moreCategories.push({
+      id: sec.id,
+      stationIds: [sec.id],
+      name: sec.name,
+      description: sec.description ?? null,
+      items,
+      itemCount: items.length || sec.itemCount || 0,
+      isPrimary: false,
+    });
+  }
+
+  return { primaryStations, moreCategories };
+}
+
+/**
+ * Partition a list of food items into complete meals/primary offerings vs. standalone sides,
+ * ingredients, condiments, and add-ons, ranking nutrition-backed items first in each group.
+ */
+export function partitionMealsAndAddons(items, query = '') {
+  const ranked = rankSearchItems(items, query);
+  const meals = [];
+  const addons = [];
+  for (const item of ranked) {
+    if (isStandaloneAddon(item)) {
+      addons.push(item);
+    } else {
+      meals.push(item);
+    }
+  }
+  return { meals, addons };
+}
+
+export function locationMenuLink(locationId, { station = '', q = '' } = {}) {
+  const params = new URLSearchParams();
+  if (locationId) params.set('location', String(locationId));
+  if (station) params.set('station', String(station));
+  if (q) params.set('q', String(q));
+  const qs = params.toString();
+  return qs ? `location-menu.html?${qs}` : 'food-catalog.html';
+}
+
+export function foodItemLink(itemId, { locationId = '', stationId = '', from = '', diningId = '' } = {}) {
   const params = new URLSearchParams();
   if (itemId) params.set('item', String(itemId));
   if (locationId) params.set('location', String(locationId));
+  if (stationId) params.set('station', String(stationId));
   if (from) params.set('from', String(from));
   if (diningId) params.set('diningId', String(diningId));
   return `food-item.html?${params.toString()}`;
 }
 
 export function foodCatalogLink({ location = '', station = '', q = '' } = {}) {
-  const params = new URLSearchParams();
-  if (location) params.set('location', String(location));
-  if (station) params.set('station', String(station));
-  if (q) params.set('q', String(q));
-  const qs = params.toString();
-  return qs ? `food-catalog.html?${qs}` : 'food-catalog.html';
+  if (location) return locationMenuLink(location, { station, q });
+  return 'food-catalog.html';
 }
 
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });

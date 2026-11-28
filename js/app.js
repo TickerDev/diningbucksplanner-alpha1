@@ -26,18 +26,34 @@ const navigation = [
     href: 'dining-info.html',
   },
   {
-    id: 'food-catalog',
-    label: 'Food Catalog',
+    id: 'menus',
+    label: 'Menus',
     href: 'food-catalog.html',
   },
 ];
 
-// Read the actual HTML filename; a directory URL opens index.html (Home).
-const currentFile = location.pathname.split('/').pop() || 'index.html';
-const navigationFile = currentFile === 'dining-location.html'
-  ? 'dining-info.html'
-  : (currentFile === 'food-item.html' ? 'food-catalog.html' : currentFile);
-const activePage = navigation.find((item) => item.href === navigationFile);
+// Normalize the current HTML route (handles .html, extensionless clean URLs, and trailing slashes).
+function resolveCurrentFile() {
+  const raw = location.pathname.replace(/\/+$/, '').split('/').pop() || '';
+  if (!raw) return 'index.html';
+  const lower = raw.toLowerCase();
+  return lower.includes('.') ? lower : `${lower}.html`;
+}
+
+const currentFile = resolveCurrentFile();
+const routeMetadata = {
+  'index.html': { navId: 'home', page: 'Home', title: 'Home' },
+  'login.html': { navId: 'login', page: 'Login', title: 'Login' },
+  'signup.html': { navId: 'login', page: 'Sign Up', title: 'Sign Up' },
+  'balance.html': { navId: 'balance', page: 'Balance', title: 'Balance' },
+  'planner.html': { navId: 'planner', page: 'Planner', title: 'Planner' },
+  'dining-info.html': { navId: 'dining-info', page: 'Dining Info', title: 'Dining Info' },
+  'dining-location.html': { navId: 'dining-info', page: 'Dining Info', title: 'Dining Location' },
+  'food-catalog.html': { navId: 'menus', page: 'Explore Campus Menus', title: 'Explore Campus Menus' },
+  'location-menu.html': { navId: 'menus', page: 'Location Menu', title: 'Location Menu' },
+  'food-item.html': { navId: 'menus', page: 'Meal Details', title: 'Meal Details' },
+};
+const activeRoute = routeMetadata[currentFile] ?? routeMetadata['index.html'];
 const appBase = new URL('../', document.currentScript.src);
 
 if (currentFile === 'dining-info.html' && new URLSearchParams(location.search).has('location')) {
@@ -60,11 +76,10 @@ function isSignedIn() {
   }
 }
 
-// Plain keeps the page label available to reactive bindings and component props.
+// Plain keeps the page label and active nav target available to reactive bindings and component props.
 const state = Plain.reactive({
-  currentPage: activePage
-    ? activePage.label
-    : (currentFile === 'signup.html' ? 'Sign Up' : 'Home'),
+  currentPage: activeRoute.page,
+  activeNavId: activeRoute.navId,
   signedIn: isSignedIn(),
 });
 
@@ -91,10 +106,7 @@ window.addEventListener('pageshow', (event) => {
   if (event.persisted) state.signedIn = isSignedIn();
 });
 
-const pageTitle = currentFile === 'dining-location.html'
-  ? 'Dining Location'
-  : (currentFile === 'food-item.html' ? 'Food Details' : state.currentPage);
-document.title = `${pageTitle} | Your Dining Bucks Planner`;
+document.title = `${activeRoute.title} | Your Dining Bucks Planner`;
 
 // Each HTML page starts its own Plain app; ordinary links load a new document.
 const app = Plain.createApp({
@@ -118,6 +130,7 @@ const app = Plain.createApp({
     'dining-suggestions-component': { behavior: './dining-suggestions.js' },
     'dining-info-component': { behavior: './dining-info.js' },
     'food-catalog-component': { behavior: './food-catalog.js' },
+    'location-menu-component': { behavior: './location-menu.js' },
     'meal-customizer-component': { behavior: './meal-customizer.js' },
     'dining-signup-component': { behavior: false },
   },
@@ -126,8 +139,9 @@ const app = Plain.createApp({
     'navbar-component',
     'footer-component',
     ...(currentFile === 'dining-info.html' ? ['dining-info-component'] : []),
-    ...(currentFile === 'dining-location.html' ? ['dining-info-component', 'food-catalog-component'] : []),
+    ...(currentFile === 'dining-location.html' ? ['dining-info-component'] : []),
     ...(currentFile === 'food-catalog.html' ? ['food-catalog-component'] : []),
+    ...(currentFile === 'location-menu.html' ? ['location-menu-component'] : []),
     ...(currentFile === 'food-item.html' ? ['meal-customizer-component'] : []),
     ...(currentFile === 'index.html' ? ['dining-comparison-component'] : []),
   ],

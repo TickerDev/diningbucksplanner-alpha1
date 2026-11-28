@@ -4,5 +4,9 @@ export default () => ({
       type: 'string',
       default: 'Home',
     },
+    navid: {
+      type: 'string',
+      default: '',
+    },
   },
 });

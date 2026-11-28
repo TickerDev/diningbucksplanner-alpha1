@@ -75,6 +75,9 @@
     <div class="dining-layout">
       <article class="dining-hours-card" aria-label="Hours and menus for {{selected.name}}">
         <p><span class="dining-status dining-status-current" data-bind:data-status="selected.status.state">{{selected.status.label}}</span></p>
+        <div class="dining-menu-launch">
+          <a class="button button-primary" data-bind:href="selected.menuHref">Explore Menu &amp; Nutrition Facts</a>
+        </div>
         <template data-if="selected.today">
           <p><strong>Today's adjusted hours:</strong> {{selected.today.label}}</p>
           <template data-if="selected.today.notice">

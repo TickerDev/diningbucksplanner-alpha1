@@ -116,3 +116,7 @@
   background: var(--soft);
   font-size: .9375rem;
 }
+
+.dining-menu-launch {
+  justify-self: start;
+}

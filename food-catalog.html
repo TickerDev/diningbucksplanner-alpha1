@@ -3,8 +3,8 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="description" content="Explore Texas Tech campus dining menus, Nutrition Facts, allergens, and customizable meals across dining locations and stations." />
-    <title>Food Catalog | Your Dining Bucks Planner</title>
+    <meta name="description" content="Explore Texas Tech campus dining locations and browse menus, stations, Nutrition Facts, and meal customization." />
+    <title>Explore Campus Menus | Your Dining Bucks Planner</title>
     <link rel="stylesheet" href="css/styles.css" />
     <link rel="stylesheet" href="css/navbar.css" />
     <link rel="stylesheet" href="css/footer.css" />
@@ -18,10 +18,10 @@
   </head>
   <body class="catalog-page">
     <a class="skip-link" href="#main-content">Skip to content</a>
-    <navbar-component page="{{currentPage}}"></navbar-component>
+    <navbar-component page="{{currentPage}}" navid="{{activeNavId}}"></navbar-component>
     <main id="main-content" class="catalog-main" tabindex="-1">
       <food-catalog-component></food-catalog-component>
     </main>
-    <footer-component page="{{currentPage}}"></footer-component>
+    <footer-component page="{{currentPage}}" navid="{{activeNavId}}"></footer-component>
   </body>
 </html>

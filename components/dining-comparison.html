@@ -9,7 +9,7 @@
       <div class="home-feature-placeholder" aria-hidden="true"></div>
     </template>
     <template data-if="visibleFeature.length">
-      <div class="home-feature" role="region" aria-label="Featured dining locations" data-ref="carousel">
+      <div class="home-feature" role="region" aria-label="Featured dining locations" data-ref="carousel" data-bind:data-direction="featureDirection">
         <template data-for="feature in visibleFeature" data-key="feature.id">
           <figure class="home-feature-slide">
             <div class="home-feature-image">
@@ -23,6 +23,14 @@
           </figure>
         </template>
         <template data-if="featuredLocations.length > 1">
+          <div class="home-feature-dots" role="group" aria-label="Choose a featured dining location">
+            <template data-for="feature, position in featuredLocations" data-key="feature.id">
+              <button class="home-feature-dot" type="button"
+                data-bind:aria-label="'Show ' + feature.name + (feature.building ? ', ' + feature.building : '')"
+                data-bind:aria-current="position === activeFeatureIndex ? 'true' : null"
+                data-on:click="goToFeature(position)"></button>
+            </template>
+          </div>
           <div class="home-feature-controls" role="group" aria-label="Featured dining controls">
             <button type="button" class="home-feature-control" aria-label="Previous dining location" data-on:click="moveFeature(-1)">
               <img class="icon home-feature-previous" src="assets/lucide/chevron-right.svg" alt="" />

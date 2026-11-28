@@ -103,8 +103,8 @@ const app = Plain.createApp({
     'footer-component': { behavior: './footer.js' },
     // Keep Home's template and behavior on the same cache revision.
     'dining-comparison-component': {
-      url: './components/dining-comparison.html?v=home-landing-2',
-      behavior: './dining-comparison.js?v=home-landing-2',
+      url: './components/dining-comparison.html?v=home-landing-3',
+      behavior: './dining-comparison.js?v=home-landing-3',
     },
     'dining-suggestions-component': { behavior: './dining-suggestions.js' },
     'dining-info-component': { behavior: './dining-info.js' },

@@ -19,6 +19,7 @@ export default ({ resource, state, refs, onMount }) => {
   state.nutritionId = new URLSearchParams(location.search).get('nutrition') ?? '';
   state.nutritionLocation = null;
   state.featureIndex = 0;
+  state.featureDirection = '';
   state.rotationPaused = false;
   state.reducedMotion = false;
   onMount(() => {
@@ -30,6 +31,7 @@ export default ({ resource, state, refs, onMount }) => {
       const carousel = refs.carousel;
       if (!carousel || document.hidden || state.rotationPaused || state.reducedMotion ||
           carousel.matches(':hover, :focus-within')) return;
+      state.featureDirection = 'forward';
       state.featureIndex++;
     }, rotationInterval);
     return () => {
@@ -52,9 +54,13 @@ export default ({ resource, state, refs, onMount }) => {
             href: diningInfoLink(location.id),
           }));
       },
+      activeFeatureIndex() {
+        const count = this.featuredLocations.length;
+        return count ? this.featureIndex % count : 0;
+      },
       visibleFeature() {
         const locations = this.featuredLocations;
-        return locations.length ? [locations[this.featureIndex % locations.length]] : [];
+        return locations.length ? [locations[this.activeFeatureIndex]] : [];
       },
       rows() {
         const direction = this.sortDirection === 'ascending' ? 1 : -1;
@@ -119,7 +125,14 @@ export default ({ resource, state, refs, onMount }) => {
     actions: {
       moveFeature(offset) {
         const count = this.featuredLocations.length;
-        if (count > 1) this.featureIndex = (this.featureIndex % count + offset + count) % count;
+        if (count <= 1) return;
+        this.featureDirection = offset < 0 ? 'backward' : 'forward';
+        this.featureIndex = (this.activeFeatureIndex + offset + count) % count;
+      },
+      goToFeature(index) {
+        if (index === this.activeFeatureIndex) return;
+        this.featureDirection = index < this.activeFeatureIndex ? 'backward' : 'forward';
+        this.featureIndex = index;
       },
       toggleRotation() {
         this.rotationPaused = !this.rotationPaused;

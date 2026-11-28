@@ -2,11 +2,28 @@ import { diningAvailability, diningInfoLink, diningResource, locationMenuLink, n
 
 const weekdayFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
+function formatTime12Hour(time) {
+  if (typeof time !== 'string') return '';
+  const trimmed = time.trim();
+  const match = trimmed.match(/^(\d{1,2}):(\d{2})$/);
+  if (!match) return trimmed;
+  const hours = Number(match[1]);
+  const minutes = Number(match[2]);
+  if (!Number.isInteger(hours) || !Number.isInteger(minutes) || hours < 0 || hours > 24 || minutes < 0 || minutes > 59) {
+    return trimmed;
+  }
+  if (hours === 24 && minutes !== 0) return trimmed;
+  const normalizedHour = hours === 24 ? 0 : hours;
+  const period = normalizedHour >= 12 ? 'PM' : 'AM';
+  const hour12 = normalizedHour % 12 || 12;
+  return `${hour12}:${String(minutes).padStart(2, '0')} ${period}`;
+}
+
 function hoursLabel(intervals) {
   if (!intervals) return 'Unavailable';
   if (!intervals.length) return 'Closed';
   return intervals.map(({ type, open, close }) =>
-    `${type === 'regular' ? '' : `${type}: `}${open}–${close}`).join(' · ');
+    `${type === 'regular' ? '' : `${type}: `}${formatTime12Hour(open)}–${formatTime12Hour(close)}`).join(' · ');
 }
 
 export default ({ resource }) => {

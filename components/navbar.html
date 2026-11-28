@@ -1,13 +1,19 @@
 <header class="site-header" id="page-top" data-on:keydown="closeMenuOnEscape">
   <div class="site-utility">
     <div class="shell-width utility-inner">
-      <span>Independent student project</span>
+      <span class="utility-university">Texas Tech University</span>
       <a href="https://www.depts.ttu.edu/hospitality/">TTU Hospitality Services</a>
     </div>
   </div>
 
   <div class="shell-width header-inner" data-bind:data-menu-open="menuOpen ? 'true' : 'false'">
-    <a class="header-brand" href="index.html">Your Dining Bucks Planner</a>
+    <a class="header-brand" href="index.html">
+      <img class="brand-icon" src="assets/dbl__T.svg" alt="" width="859" height="1007" />
+      <span>
+        Your Dining Bucks Planner
+        <span class="header-project-label">Independent student project</span>
+      </span>
+    </a>
     <button class="button nav-toggle" type="button" aria-controls="primary-navigation"
       data-bind:aria-expanded="menuOpen ? 'true' : 'false'" data-ref="menuToggle" data-on:click="toggleMenu">
       Menu

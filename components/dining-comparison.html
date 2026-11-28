@@ -13,7 +13,8 @@
         <template data-for="feature in visibleFeature" data-key="feature.id">
           <figure class="home-feature-slide">
             <div class="home-feature-image">
-              <img data-bind:src="feature.image" data-on:error="hideFeatureImage" alt="" width="720" height="420" />
+              <img data-bind:src="feature.image" data-on:load="markFeatureLoaded(feature.id)" data-on:error="hideFeatureImage"
+                alt="" width="720" height="420" fetchpriority="high" />
               <p class="home-feature-fallback" aria-hidden="true">Dining location photo unavailable</p>
             </div>
             <figcaption>
@@ -21,6 +22,9 @@
               <span>{{feature.building}}</span>
             </figcaption>
           </figure>
+        </template>
+        <template data-if="nextFeatureImage">
+          <img data-bind:src="nextFeatureImage" alt="" hidden fetchpriority="low" />
         </template>
         <template data-if="featuredLocations.length > 1">
           <div class="home-feature-dots" role="group" aria-label="Choose a featured dining location">

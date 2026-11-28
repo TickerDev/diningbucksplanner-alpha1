@@ -18,7 +18,7 @@
         <div class="suggestion-media" aria-hidden="true">
           <span class="dining-image-fallback">Image unavailable</span>
           <template data-if="suggestion.image">
-            <img data-bind:src="suggestion.image" data-on:error="hideFailedImage" alt="" loading="lazy" />
+            <img data-bind:src="suggestion.image" data-on:error="hideFailedImage" alt="" loading="lazy" decoding="async" />
           </template>
         </div>
         <figcaption>

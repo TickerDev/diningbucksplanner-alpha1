@@ -20,6 +20,7 @@ export default ({ resource, state, refs, onMount }) => {
   state.nutritionLocation = null;
   state.nutritionRequested = Boolean(state.nutritionId) || location.hash === '#campus-menu-nutrition';
   state.featureIndex = 0;
+  state.loadedFeatureId = null;
   state.featureDirection = '';
   state.rotationPaused = false;
   state.reducedMotion = false;
@@ -77,6 +78,16 @@ export default ({ resource, state, refs, onMount }) => {
       visibleFeature() {
         const locations = this.featuredLocations;
         return locations.length ? [locations[this.activeFeatureIndex]] : [];
+      },
+      nextFeatureImage() {
+        const locations = this.featuredLocations;
+        const index = this.activeFeatureIndex;
+        const active = locations[index];
+        if (locations.length < 2 || active.id !== this.loadedFeatureId ||
+            this.rotationPaused || this.reducedMotion || navigator.connection?.saveData) return null;
+
+        const next = locations[(index + 1) % locations.length];
+        return next.image === active.image ? null : next.image;
       },
       rows() {
         const direction = this.sortDirection === 'ascending' ? 1 : -1;
@@ -152,6 +163,9 @@ export default ({ resource, state, refs, onMount }) => {
       },
       toggleRotation() {
         this.rotationPaused = !this.rotationPaused;
+      },
+      markFeatureLoaded(id) {
+        this.loadedFeatureId = id;
       },
       hideFeatureImage(event) {
         event.target.hidden = true;

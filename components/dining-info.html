@@ -52,7 +52,7 @@
               <span class="dining-thumbnail" aria-hidden="true">
                 <span class="dining-image-fallback">No image</span>
                 <template data-if="location.image">
-                  <img class="dining-thumbnail-photo" data-bind:src="location.image" data-on:error="hideFailedImage" alt="" loading="lazy" width="80" height="56" />
+                  <img class="dining-thumbnail-photo" data-bind:src="location.image" data-on:error="hideFailedImage" alt="" loading="lazy" decoding="async" width="80" height="56" />
                 </template>
               </span>
               <span class="pill-text-wrap">
@@ -167,7 +167,7 @@
             <figure class="dining-location-figure">
               <div class="dining-location-media">
                 <span class="dining-image-fallback" aria-hidden="true">Image unavailable</span>
-                <img class="dining-location-img" data-bind:src="selected.image" data-on:error="hideFailedImage" alt="" />
+                <img class="dining-location-img" data-bind:src="selected.image" data-on:error="hideFailedImage" alt="" fetchpriority="high" />
               </div>
               <figcaption>{{selected.building}}</figcaption>
             </figure>

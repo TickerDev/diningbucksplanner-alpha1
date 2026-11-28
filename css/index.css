@@ -149,6 +149,8 @@ th[aria-sort] .sort-button, .sort-button:hover { color: var(--negative); }
 
 /* The landing strip leads into the venue feature. Tools keep the shared content width. */
 .home-dashboard { width: 100%; padding-block-start: var(--space-4); }
+.home-dashboard > dining-comparison-component:not(:has(.home-content)) { min-block-size: 100vh; }
+.home-dashboard > dining-comparison-component > .home-projection { visibility: hidden; }
 .home-quick-links { background: var(--scarlet); }
 .home-quick-links-inner {
   display: grid;
@@ -185,7 +187,7 @@ th[aria-sort] .sort-button, .sort-button:hover { color: var(--negative); }
 .home-welcome h1 { font-size: clamp(2rem, 3.7vw, 3rem); }
 .home-welcome-copy p { max-width: 33ch; }
 .home-welcome-copy .button img { filter: invert(1); }
-.home-feature, .home-feature-placeholder { min-height: 300px; }
+.home-feature, .home-feature-placeholder { min-height: 360px; }
 .home-feature {
   display: grid;
   grid-template-rows: minmax(0, 1fr) auto auto;
@@ -287,6 +289,6 @@ th[aria-sort] .sort-button, .sort-button:hover { color: var(--negative); }
   .home-quick-links-inner { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-block: var(--space-2); }
   .home-quick-links a { padding-inline: var(--space-2); font-size: .875rem; }
   .home-welcome { grid-template-columns: minmax(0, 1fr); }
-  .home-feature, .home-feature-placeholder { min-height: 220px; }
+  .home-feature, .home-feature-placeholder { min-height: 320px; }
   .home-feature-image { min-height: 180px; }
 }

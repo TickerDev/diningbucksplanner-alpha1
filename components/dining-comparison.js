@@ -1,4 +1,4 @@
-import { diningAvailability, diningInfoLink, diningResource, formatPrice, lowestListedPrice } from '../js/dining-data.js';
+import { diningAvailability, diningClient, diningInfoLink, diningResource, formatPrice, lowestListedPrice } from '../js/dining-data.js';
 
 const nutrients = [
   ['calories', 'Calories', 'kcal'],
@@ -18,11 +18,22 @@ export default ({ resource, state, refs, onMount }) => {
   state.sortDirection = 'ascending';
   state.nutritionId = new URLSearchParams(location.search).get('nutrition') ?? '';
   state.nutritionLocation = null;
+  state.nutritionRequested = Boolean(state.nutritionId) || location.hash === '#campus-menu-nutrition';
   state.featureIndex = 0;
   state.featureDirection = '';
   state.rotationPaused = false;
   state.reducedMotion = false;
   onMount(() => {
+    let nutritionObserver;
+    if (!state.nutritionRequested && refs.nutritionSection) {
+      nutritionObserver = new IntersectionObserver(entries => {
+        if (!entries.some(entry => entry.isIntersecting)) return;
+        state.nutritionRequested = true;
+        nutritionObserver.disconnect();
+      }, { rootMargin: '320px 0px' });
+      nutritionObserver.observe(refs.nutritionSection);
+    }
+
     const motion = matchMedia('(prefers-reduced-motion: reduce)');
     const syncMotion = () => { state.reducedMotion = motion.matches; };
     syncMotion();
@@ -35,12 +46,17 @@ export default ({ resource, state, refs, onMount }) => {
       state.featureIndex++;
     }, rotationInterval);
     return () => {
+      nutritionObserver?.disconnect();
       clearInterval(timer);
       motion.removeEventListener('change', syncMotion);
     };
   });
   const dining = diningResource(resource);
-  const nutrition = diningResource(resource, (api, signal) => api.getNutrition({ signal }));
+  const nutrition = resource(
+    () => state.nutritionRequested,
+    (requested, { signal }) => requested ? diningClient().getNutrition({ signal }) : null,
+    { initialValue: null, onError() {} },
+  );
 
   return {
     state: { dining, nutrition },

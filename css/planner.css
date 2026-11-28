@@ -30,6 +30,7 @@
 .calendar-select { width: auto; }
 .calendar-weekdays, .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .calendar-weekdays { background: var(--soft); color: var(--muted); text-align: center; padding-block: var(--space-2); font-size: .875rem; font-weight: 750; }
+.calendar-grid:empty { min-height: calc(5 * clamp(76px, 7.5vw, 108px)); }
 .calendar-grid { --cell-gap: 1px; gap: var(--cell-gap); border: var(--cell-gap) solid var(--border); background: var(--border); }
 .calendar-grid > span { background: var(--soft); }
 .calendar-day {
@@ -82,6 +83,7 @@
 @media (max-width: 600px) {
   .planner-overview { grid-template-columns: minmax(0, 1fr); }
   .metric-item { padding-inline-start: var(--space-2); }
+  .calendar-grid:empty { min-height: 360px; }
   .calendar-day { min-height: 72px; padding: 4px 2px; font-size: .8125rem; }
   .calendar-amount { font-size: .75rem; }
   .calendar-location { font-size: .75rem; -webkit-line-clamp: 1; }

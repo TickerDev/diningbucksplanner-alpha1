@@ -95,15 +95,15 @@
       <a class="table-footer" href="dining-info.html">Campus dining hours and menus <img class="icon" src="assets/lucide/arrow-up-right.svg" alt="" /></a>
     </section>
 
-    <section id="campus-menu-nutrition" class="nutrition-card-group rule-section">
+    <section id="campus-menu-nutrition" data-ref="nutritionSection" class="nutrition-card-group rule-section">
       <h2 class="nutrition-header">Campus menu nutrition</h2>
       <p class="resource-status" role="status">
-        <template data-if="nutrition.initialPending">Loading nutrition…</template>
+        <template data-if="nutritionRequested && nutrition.initialPending">Loading nutrition…</template>
         <template data-if="nutrition.error">Nutrition could not load.</template>
         <template data-if="nutrition.value && nutrition.value.stale">Some nutrition information may be out of date.</template>
         <template data-if="nutrition.value && nutritionOptions.length === 0">No nutrition records are listed.</template>
       </p>
-      <template data-if="nutrition.initialPending">
+      <template data-if="nutritionRequested && nutrition.initialPending">
         <loading-skeleton-component></loading-skeleton-component>
       </template>
       <template data-if="nutrition.error">

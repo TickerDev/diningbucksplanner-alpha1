@@ -14,7 +14,7 @@
   <script src="vendor/plain.js" defer></script>
   <!-- Starts Plain.createApp() and supplies shared state and navigation settings. -->
   <script src="js/app.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1" defer></script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script src="js/balance.js" defer></script>
 
 </head>
@@ -33,7 +33,7 @@
   <navbar-component page="{{currentPage}}"></navbar-component>
   <main id="main-content" tabindex="-1">
     <div class="page-placeholder">
-      <page-heading-component title="{{currentPage}}"></page-heading-component>
+      <header class="page-heading"><h1>{{currentPage}}</h1></header>
       <div class="balance-summary">
         <template data-if="signedIn">
           <p>Signed in for this visit.</p>

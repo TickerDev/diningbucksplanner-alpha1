@@ -115,7 +115,7 @@ input::placeholder { color: var(--muted-strong); opacity: 1; }
 }
 
 .rule-section { min-width: 0; border-block-start: 1px solid var(--rule); padding-block-start: var(--space-4); }
-.form-field { display: grid; gap: var(--space-2); min-width: 0; }
+.form-field, form-field-component:not(:has(.form-field)) { display: grid; gap: var(--space-2); min-width: 0; }
 .chart-frame, .table-frame, .financial-statistics { min-width: 0; }
 .control, .button {
   min-height: 44px;
@@ -152,14 +152,9 @@ input::placeholder { color: var(--muted-strong); opacity: 1; }
 .skeleton span:nth-child(3) { width: 68%; }
 
 @media (prefers-reduced-motion: no-preference) {
-  @view-transition { navigation: auto; }
-  ::view-transition-old(root) { animation: page-out 130ms ease-in both; }
-  ::view-transition-new(root) { animation: page-in 260ms var(--ease) both; }
   .skeleton span { animation: skeleton-pulse 1.2s ease-in-out infinite alternate; }
 }
 @keyframes content-enter { from { opacity: .72; transform: translateY(3px); } }
-@keyframes page-out { to { opacity: 0; } }
-@keyframes page-in { from { opacity: 0; } }
 @keyframes skeleton-pulse { to { opacity: .55; } }
 @media (prefers-reduced-motion: reduce) {
   :root { --motion: 0ms; }

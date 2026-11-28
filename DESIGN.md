@@ -44,6 +44,7 @@ Use locally bundled, SIL Open Font License Inter with Tahoma as the fallback. Th
 - Show projected remaining Dining Bucks with cents and a semester-end label. Compare the budget and projected spending in cents when possible so exact-cent scenarios stay exact. For an over-budget scenario, emphasize the projected depletion day instead. Invalid values keep the last valid plot and show corrective text.
 - Directory search matches venue names or buildings. Building and scheduled-open filters combine with search and run on the existing dining response. A clear-filters action restores the full directory. Thumbnails come from the API and keep their footprint if an image is missing or fails.
 - Availability uses distinct, labeled open, closed, holiday, and unconfirmed states. The API determines schedule precedence. On detail pages, highlight the dated operating-hours row matching the API’s Central Time date.
+- Nutrition loads as its section approaches the viewport, or immediately when opened from a nutrition link. The charts reserve their space while Chart.js loads, and weekly summaries render independently.
 - Weekly charts use a common Y-axis maximum and interval. Summaries distinguish sample totals, the difference from the daily target across recorded days, and the full daily breakdown. Missing days stay unrecorded.
 - Planner opens on the browser’s current local date. An underline marks today independently of the selected date outline and budget state. Keep the full location name in the editor and accessible day label when the cell truncates it. Entries survive month navigation for the current page visit and reset on reload.
 
@@ -55,7 +56,7 @@ Use locally bundled, SIL Open Font License Inter with Tahoma as the fallback. Th
 
 ## Motion
 
-- Use a short cross-document fade where supported. Reserve motion for route hover, opening menus, updating charts, changing calendar months, and pending content.
+- Pages navigate without a cross-document fade. Reserve motion for route hover, opening menus, updating charts, changing calendar months, and pending content.
 - Render the initial projection immediately, then animate edits over 190ms. Update the status and axis labels immediately. Calendar cells reveal briefly after month changes, and the selected date heading transitions when the selection changes. Menu contents enter briefly on open. Reduced motion skips these animations and chart interpolation.
 
 ## Feature inventory and equivalence

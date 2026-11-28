@@ -12,9 +12,7 @@
     <link rel="preconnect" href="https://www.depts.ttu.edu" />
     <link rel="preload" href="components/navbar.html" as="fetch" crossorigin />
     <link rel="preload" href="components/dining-info.html" as="fetch" crossorigin />
-    <link rel="preload" href="components/food-catalog.html" as="fetch" crossorigin />
     <link rel="stylesheet" href="css/dining-info.css" />
-    <link rel="stylesheet" href="css/food-catalog.css" />
     <!-- Loads the Plain runtime, which exposes the global Plain object. -->
     <script src="vendor/plain.js" defer></script>
     <!-- Starts Plain.createApp() and supplies shared state and navigation settings. -->
@@ -31,12 +29,11 @@
     -->
     <navbar-component page="{{currentPage}}"></navbar-component>
     <main id="main-content" class="dining-main" tabindex="-1">
-      <nav class="dining-page-jump" aria-label="Dining Info sections">
-        <a class="button" href="#dining-heading">Locations &amp; Hours</a>
-        <a class="button button-primary" href="#food-catalog-section">Food Catalog &amp; Nutrition</a>
-      </nav>
+      <div class="dining-catalog-callout">
+        <p>Looking for Nutrition Facts, allergens, or customizable campus meals?</p>
+        <a class="button button-primary" href="food-catalog.html">Explore Food Catalog</a>
+      </div>
       <dining-info-component></dining-info-component>
-      <food-catalog-component></food-catalog-component>
     </main>
     <!-- Loads components/footer.html and footer.js, passing the same current-page value. -->
     <footer-component page="{{currentPage}}"></footer-component>

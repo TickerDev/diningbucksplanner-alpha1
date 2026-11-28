@@ -25,11 +25,18 @@ const navigation = [
     label: 'Dining Info',
     href: 'dining-info.html',
   },
+  {
+    id: 'food-catalog',
+    label: 'Food Catalog',
+    href: 'food-catalog.html',
+  },
 ];
 
 // Read the actual HTML filename; a directory URL opens index.html (Home).
 const currentFile = location.pathname.split('/').pop() || 'index.html';
-const navigationFile = currentFile === 'dining-location.html' ? 'dining-info.html' : currentFile;
+const navigationFile = currentFile === 'dining-location.html'
+  ? 'dining-info.html'
+  : (currentFile === 'food-item.html' ? 'food-catalog.html' : currentFile);
 const activePage = navigation.find((item) => item.href === navigationFile);
 const appBase = new URL('../', document.currentScript.src);
 
@@ -84,7 +91,9 @@ window.addEventListener('pageshow', (event) => {
   if (event.persisted) state.signedIn = isSignedIn();
 });
 
-const pageTitle = currentFile === 'dining-location.html' ? 'Dining Location' : state.currentPage;
+const pageTitle = currentFile === 'dining-location.html'
+  ? 'Dining Location'
+  : (currentFile === 'food-item.html' ? 'Food Details' : state.currentPage);
 document.title = `${pageTitle} | Your Dining Bucks Planner`;
 
 // Each HTML page starts its own Plain app; ordinary links load a new document.
@@ -116,7 +125,10 @@ const app = Plain.createApp({
   preload: [
     'navbar-component',
     'footer-component',
-    ...(activePage?.id === 'dining-info' ? ['dining-info-component', 'food-catalog-component'] : []),
+    ...(currentFile === 'dining-info.html' ? ['dining-info-component'] : []),
+    ...(currentFile === 'dining-location.html' ? ['dining-info-component', 'food-catalog-component'] : []),
+    ...(currentFile === 'food-catalog.html' ? ['food-catalog-component'] : []),
+    ...(currentFile === 'food-item.html' ? ['meal-customizer-component'] : []),
     ...(currentFile === 'index.html' ? ['dining-comparison-component'] : []),
   ],
   settings: { // Shared configuration available as settings.navigation in components.

@@ -1,14 +1,20 @@
 import {
+  analyzeItemAllergens,
   buildCalculateGroupsPayload,
   buildNutritionFactsModel,
   catalogErrorMessage,
   createDefaultSelectionsState,
   diningClient,
+  diningInfoLink,
+  foodCatalogLink,
   formatAllergenName,
   formatCatalogPrice,
   formatPrice,
+  isDietaryPreferenceKey,
 } from '../js/dining-data.js';
 import { addPlannedMeal, localDateString, parseLocalDate } from '../js/meal-plan-store.js';
+
+const VIEW_STATE_KEY = 'dining-food-catalog-view-v1';
 
 function formatQuantity(value) {
   if (!Number.isFinite(value)) return '1';
@@ -20,7 +26,30 @@ function placementKey(placement, index) {
   return `${placement.locationId}::${placement.stationId ?? 'direct'}::${index}`;
 }
 
+function resolveSavedCatalogHref() {
+  try {
+    const raw = sessionStorage.getItem(VIEW_STATE_KEY);
+    if (!raw) return 'food-catalog.html';
+    const parsed = JSON.parse(raw);
+    if (typeof parsed?.catalogUrl === 'string' && parsed.catalogUrl) {
+      const url = new URL(parsed.catalogUrl, location.href);
+      if (url.origin === location.origin && url.pathname.endsWith('food-catalog.html')) {
+        return `food-catalog.html${url.search}`;
+      }
+    }
+  } catch {
+    // Ignore storage read errors.
+  }
+  return 'food-catalog.html';
+}
+
 export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
+  const urlParams = new URLSearchParams(location.search);
+  const urlItemId = urlParams.get('item') ?? '';
+  const urlLocationId = urlParams.get('location') ?? '';
+  const urlFrom = urlParams.get('from') ?? '';
+  const urlDiningId = urlParams.get('diningId') ?? '';
+
   state.activeItemId = '';
   state.resetVersion = 0;
   state.servings = 1;
@@ -38,8 +67,12 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
   let calcController = null;
   let calcSeq = 0;
 
+  const isStandaloneMode = () => props.standalone === 'true' || props.standalone === true;
+  const resolveItemId = () => (isStandaloneMode() ? (props.itemid || urlItemId) : props.itemid);
+  const resolveLocationId = () => (isStandaloneMode() ? (props.locationid || urlLocationId) : props.locationid);
+
   const itemResource = resource(
-    () => props.itemid || null,
+    () => resolveItemId() || null,
     (id, { signal }) => (id ? diningClient().getCatalogItem(id, { signal }) : null),
     { initialValue: null, onError() {} },
   );
@@ -88,8 +121,9 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
   }
 
   effect(() => {
+    const targetId = resolveItemId();
     const item = itemResource.value;
-    if (!item || item.id !== props.itemid) return;
+    if (!item || item.id !== targetId) return;
     if (state.activeItemId === item.id) return;
 
     abortCalculation();
@@ -98,6 +132,7 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
     state.servings = 1;
     state.servingsInput = '1';
     state.selectionsByGroup = createDefaultSelectionsState(item.groups);
+    state.resetVersion += 1;
     state.hasCustomEdits = false;
     state.calcResult = null;
     state.calcPending = false;
@@ -105,45 +140,62 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
     state.addedMessage = '';
     state.addedDate = '';
 
+    if (isStandaloneMode()) {
+      document.title = `${item.name} | Your Dining Bucks Planner`;
+    }
+
     const placements = item.placements ?? [];
+    const targetLoc = resolveLocationId();
     let matchedIndex = 0;
-    if (props.locationid && placements.length) {
+    if (targetLoc && placements.length) {
       const idx = placements.findIndex(
-        p => p.locationId === props.locationid || (p.diningLocationIds ?? []).includes(props.locationid),
+        p => p.locationId === targetLoc || (p.diningLocationIds ?? []).includes(targetLoc),
       );
       if (idx >= 0) matchedIndex = idx;
     }
     state.selectedPlacementKey = placements.length ? placementKey(placements[matchedIndex], matchedIndex) : '';
 
-    if (refs.panel && typeof refs.panel.focus === 'function') {
+    if (!isStandaloneMode() && refs.panel && typeof refs.panel.focus === 'function') {
       refs.panel.focus({ preventScroll: false });
     }
   });
 
+  const savedCatalogHref = resolveSavedCatalogHref();
+
   return {
     props: {
+      standalone: { type: 'string', default: '' },
       itemid: { type: 'string', default: '' },
       locationid: { type: 'string', default: '' },
     },
     events: ['close-customizer', 'meal-added'],
     state: { itemResource },
     computed: {
+      isStandalone() {
+        return isStandaloneMode();
+      },
+      effectiveItemId() {
+        return resolveItemId();
+      },
+      backHref() {
+        if (urlFrom === 'location' && urlDiningId) {
+          return diningInfoLink(urlDiningId);
+        }
+        return savedCatalogHref;
+      },
+      backLabel() {
+        if (urlFrom === 'location' && urlDiningId) {
+          return '← Back to dining location';
+        }
+        return '← Back to Food Catalog';
+      },
       item() {
         const value = this.itemResource.value;
-        return value && value.id === this.props.itemid ? value : null;
+        const targetId = resolveItemId();
+        return value && value.id === targetId ? value : null;
       },
       loadErrorMessage() {
-        return catalogErrorMessage(this.itemResource.error, 'Could not load this food item.');
-      },
-      sourceLabel() {
-        if (!this.item) return '';
-        return this.item.source === 'nutritionix' ? 'Nutritionix Catalog' : 'TTU Menu (Scraped)';
-      },
-      customizationLabel() {
-        if (!this.item) return '';
-        if (this.item.customizationType === 'dynamic') return 'Customizable meal';
-        if (this.item.customizationType === 'hybrid') return 'Customizable defaults';
-        return 'Standard item';
+        return catalogErrorMessage(this.itemResource.error, 'Could not load this menu item.');
       },
       placementViews() {
         const item = this.item;
@@ -151,15 +203,18 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
         return (item.placements ?? []).map((p, index) => {
           const priceText = p.scrapedMatch?.price
             ? (p.scrapedMatch.priceUnit ? `${p.scrapedMatch.price} ${p.scrapedMatch.priceUnit}` : p.scrapedMatch.price)
-            : 'Price unavailable';
+            : 'Price not listed';
           const parts = [priceText];
           if (p.scrapedMatch?.rotation) parts.push(p.scrapedMatch.rotation);
           if (p.scrapedMatch?.availabilityText) parts.push(p.scrapedMatch.availabilityText);
+          const diningId = p.diningLocationIds?.[0];
+          const href = diningId ? diningInfoLink(diningId) : foodCatalogLink({ location: p.locationId });
           return {
             key: placementKey(p, index),
             locationId: p.locationId,
             locationName: p.locationName,
             stationName: p.stationName,
+            href,
             priceCents: Number.isSafeInteger(p.scrapedMatch?.priceCents) && !p.scrapedMatch?.priceUnit
               ? p.scrapedMatch.priceCents
               : null,
@@ -173,9 +228,9 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
         return this.placementViews.find(p => p.key === this.selectedPlacementKey) ?? this.placementViews[0] ?? null;
       },
       displayPrice() {
-        if (!this.item) return 'Price unavailable';
+        if (!this.item) return 'Price not listed';
         const placement = this.activePlacement;
-        if (placement && placement.priceText !== 'Price unavailable') {
+        if (placement && placement.priceText !== 'Price not listed') {
           if (this.servings !== 1 && Number.isSafeInteger(placement.priceCents)) {
             const totalCents = Math.round(placement.priceCents * this.servings);
             return `${formatPrice(totalCents)} (${placement.priceText} × ${formatQuantity(this.servings)})`;
@@ -183,22 +238,14 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
           return placement.priceText;
         }
         const summary = formatCatalogPrice(this.item);
-        if (summary !== 'Price unavailable' && this.servings !== 1 && Number.isSafeInteger(this.item.priceCents) && !this.item.priceUnit) {
+        if (summary !== 'Price not listed' && this.servings !== 1 && Number.isSafeInteger(this.item.priceCents) && !this.item.priceUnit) {
           const totalCents = Math.round(this.item.priceCents * this.servings);
           return `${formatPrice(totalCents)} (${summary} × ${formatQuantity(this.servings)})`;
         }
         return summary;
       },
-      dietaryBadges() {
-        const dietary = this.item?.dietary;
-        if (!dietary) return [];
-        const badges = [];
-        if (dietary.vegan === true) badges.push('Vegan');
-        if (dietary.vegetarian === true) badges.push('Vegetarian');
-        if (dietary.glutenFree === true) badges.push('Gluten-Free');
-        if (dietary.halal === true) badges.push('Halal');
-        if (dietary.kosher === true) badges.push('Kosher');
-        return badges;
+      hasListedPrice() {
+        return this.displayPrice !== 'Price not listed';
       },
       canReset() {
         return this.hasCustomEdits || this.servings !== 1;
@@ -213,6 +260,10 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
       },
       nutritionFacts() {
         return buildNutritionFactsModel(this.activeNutrition);
+      },
+      needsIngredientSelection() {
+        if (!this.item || !this.item.isCustomizable) return false;
+        return this.activeSelectionsList.length === 0;
       },
       servingSummary() {
         const item = this.item;
@@ -251,6 +302,11 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
             constraintSummary = `Choose up to ${group.maxSelections}`;
           }
 
+          const helperParts = [];
+          if (group.divideEvenly) helperParts.push('Portion divided evenly when multiple are selected');
+          if (group.portionsEnabled) helperParts.push('Choose portion size');
+          const helperNote = helperParts.join(' · ');
+
           const selectionTally = group.maxSelections !== null
             ? `${selectedEntries.length} / ${group.maxSelections} selected`
             : `${selectedEntries.length} selected`;
@@ -274,8 +330,9 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
               const unitQty = Number.isFinite(choice.servingUnitQuantity) ? `${formatQuantity(choice.servingUnitQuantity)} ` : '';
               metaParts.push(`${unitQty}${choice.servingUnit}`.trim());
             }
-            if (choice.allergens?.contains?.length) {
-              metaParts.push(`Contains: ${choice.allergens.contains.map(formatAllergenName).join(', ')}`);
+            const choiceAllergens = (choice.allergens?.contains ?? []).filter(key => !isDietaryPreferenceKey(key));
+            if (choiceAllergens.length) {
+              metaParts.push(`Contains: ${choiceAllergens.map(formatAllergenName).join(', ')}`);
             }
             if (choice.maxQuantity !== null && choice.maxQuantity > 1 && !showPortionControl) {
               metaParts.push(`Max ${choice.maxQuantity}`);
@@ -304,8 +361,7 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
             name: group.name,
             description: group.description,
             disallowUserChange: group.disallowUserChange,
-            divideEvenly: group.divideEvenly,
-            portionsEnabled: group.portionsEnabled,
+            helperNote,
             portions: group.portions ?? [],
             isSingle,
             radioName: `catalog-group-${item.id}-${group.id}`,
@@ -327,7 +383,7 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
               parts.push(`Qty ${formatQuantity(sel.quantity)}`);
             }
             if (Number.isFinite(sel.divideEvenlyFactor) && sel.divideEvenlyFactor < 0.9999) {
-              parts.push(`÷ shared (${Math.round(sel.divideEvenlyFactor * 100)}%)`);
+              parts.push(`shared portion (${Math.round(sel.divideEvenlyFactor * 100)}%)`);
             }
             if (Number.isFinite(sel.nutritionSummary?.calories)) {
               parts.push(`${Math.round(sel.nutritionSummary.calories)} cal`);
@@ -346,25 +402,14 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
           detail: `Default · Qty ${formatQuantity(def.quantity)}`,
         }));
       },
-      allergenRows() {
-        const report = this.activeCalcLine ? this.activeCalcLine.allergens : this.item?.allergens;
-        if (!report || !Array.isArray(report.contains) || !report.contains.length) return [];
-        return report.contains.map(key => {
-          const sources = report.fields?.[key]?.sources ?? [];
-          return {
-            key,
-            label: formatAllergenName(key),
-            sourcesText: sources.length ? sources.join(', ') : '',
-          };
-        });
+      allergenAnalysis() {
+        return analyzeItemAllergens(this.item, this.activeCalcLine);
       },
-      scrapedAllergensText() {
-        return this.activeCalcLine?.allergensText ?? this.item?.allergensText ?? '';
+      dietaryLabels() {
+        return this.allergenAnalysis.dietaryLabels;
       },
-      noAllergensMessage() {
-        const report = this.activeCalcLine ? this.activeCalcLine.allergens : this.item?.allergens;
-        if (report) return 'No tracked allergens reported for the active ingredients.';
-        return 'Allergen data is not published for this item.';
+      ingredientNotes() {
+        return this.allergenAnalysis.ingredientNotes;
       },
       ingredientStatements() {
         if (this.activeCalcLine && Array.isArray(this.activeCalcLine.ingredientStatements)) {
@@ -389,9 +434,9 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
         const parts = [`${formatQuantity(this.servings)} ${this.servings === 1 ? 'serving' : 'servings'}`];
         const summary = this.activeCalcLine ? this.activeCalcLine.nutritionSummary : this.item.nutritionSummary;
         if (summary && Number.isFinite(summary.calories)) {
-          parts.push(`${Math.round(summary.calories)} kcal`);
+          parts.push(`${Math.round(summary.calories)} cal`);
         } else {
-          parts.push('Nutrition unavailable');
+          parts.push('Nutrition not listed');
         }
         parts.push(this.displayPrice);
         return parts.join(' · ');
@@ -572,7 +617,7 @@ export default ({ props, state, resource, effect, onCleanup, emit, refs }) => {
         const totalPriceCents = unitCents !== null ? Math.round(unitCents * this.servings) : null;
 
         const summary = this.activeCalcLine ? this.activeCalcLine.nutritionSummary : item.nutritionSummary;
-        const allergens = this.allergenRows.map(row => row.label);
+        const allergens = this.allergenAnalysis.reportedAllergens.map(row => row.label);
         const customizationSummary = this.activeSelectionsList.length
           ? this.activeSelectionsList
               .slice(0, 6)

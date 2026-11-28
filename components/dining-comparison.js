@@ -10,26 +10,51 @@ const nutrients = [
   ['sugar', 'Sugar', 'g'],
 ];
 
-export default ({ resource, state }) => {
+const firstFeaturedLocation = '23-at-sneed-sneed-hall';
+const rotationInterval = 7000;
+
+export default ({ resource, state, refs, onMount }) => {
   state.sortColumn = 'name';
   state.sortDirection = 'ascending';
   state.nutritionId = new URLSearchParams(location.search).get('nutrition') ?? '';
   state.nutritionLocation = null;
+  state.featureIndex = 0;
+  state.rotationPaused = false;
+  state.reducedMotion = false;
+  onMount(() => {
+    const motion = matchMedia('(prefers-reduced-motion: reduce)');
+    const syncMotion = () => { state.reducedMotion = motion.matches; };
+    syncMotion();
+    motion.addEventListener('change', syncMotion);
+    const timer = setInterval(() => {
+      const carousel = refs.carousel;
+      if (!carousel || document.hidden || state.rotationPaused || state.reducedMotion ||
+          carousel.matches(':hover, :focus-within')) return;
+      state.featureIndex++;
+    }, rotationInterval);
+    return () => {
+      clearInterval(timer);
+      motion.removeEventListener('change', syncMotion);
+    };
+  });
   const dining = diningResource(resource);
   const nutrition = diningResource(resource, (api, signal) => api.getNutrition({ signal }));
 
   return {
     state: { dining, nutrition },
     computed: {
-      featuredLocation() {
-        const locations = this.dining.value?.locations ?? [];
-        const feature = locations.find(location => location.id === '23-at-sneed-sneed-hall' && location.images?.[0])
-          ?? locations.find(location => location.images?.[0]);
-        if (!feature) return null;
-        return {
-          name: feature.name, building: feature.building, image: feature.images[0],
-          href: diningInfoLink(feature.id),
-        };
+      featuredLocations() {
+        return (this.dining.value?.locations ?? [])
+          .filter(location => location.images?.[0])
+          .sort((a, b) => Number(b.id === firstFeaturedLocation) - Number(a.id === firstFeaturedLocation))
+          .map(location => ({
+            id: location.id, name: location.name, building: location.building, image: location.images[0],
+            href: diningInfoLink(location.id),
+          }));
+      },
+      visibleFeature() {
+        const locations = this.featuredLocations;
+        return locations.length ? [locations[this.featureIndex % locations.length]] : [];
       },
       rows() {
         const direction = this.sortDirection === 'ascending' ? 1 : -1;
@@ -92,6 +117,13 @@ export default ({ resource, state }) => {
       },
     },
     actions: {
+      moveFeature(offset) {
+        const count = this.featuredLocations.length;
+        if (count > 1) this.featureIndex = (this.featureIndex % count + offset + count) % count;
+      },
+      toggleRotation() {
+        this.rotationPaused = !this.rotationPaused;
+      },
       hideFeatureImage(event) {
         event.target.hidden = true;
       },

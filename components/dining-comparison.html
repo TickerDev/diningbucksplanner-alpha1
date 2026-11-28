@@ -8,15 +8,34 @@
     <template data-if="dining.initialPending">
       <div class="home-feature-placeholder" aria-hidden="true"></div>
     </template>
-    <template data-if="featuredLocation">
-      <figure class="home-feature">
-        <img data-bind:src="featuredLocation.image" data-on:error="hideFeatureImage" alt="" fetchpriority="high" width="720" height="420" />
-        <p class="home-feature-fallback" aria-hidden="true">Dining location photo unavailable</p>
-        <figcaption>
-          <a data-bind:href="featuredLocation.href">{{featuredLocation.name}}</a>
-          <span>{{featuredLocation.building}}</span>
-        </figcaption>
-      </figure>
+    <template data-if="visibleFeature.length">
+      <div class="home-feature" role="region" aria-label="Featured dining locations" data-ref="carousel">
+        <template data-for="feature in visibleFeature" data-key="feature.id">
+          <figure class="home-feature-slide">
+            <div class="home-feature-image">
+              <img data-bind:src="feature.image" data-on:error="hideFeatureImage" alt="" width="720" height="420" />
+              <p class="home-feature-fallback" aria-hidden="true">Dining location photo unavailable</p>
+            </div>
+            <figcaption>
+              <a data-bind:href="feature.href">{{feature.name}}</a>
+              <span>{{feature.building}}</span>
+            </figcaption>
+          </figure>
+        </template>
+        <template data-if="featuredLocations.length > 1">
+          <div class="home-feature-controls" role="group" aria-label="Featured dining controls">
+            <button type="button" class="home-feature-control" aria-label="Previous dining location" data-on:click="moveFeature(-1)">
+              <img class="icon home-feature-previous" src="assets/lucide/chevron-right.svg" alt="" />
+            </button>
+            <template data-if="!reducedMotion">
+              <button type="button" class="home-feature-control home-feature-play" data-on:click="toggleRotation">((rotationPaused ? 'Play' : 'Pause'))</button>
+            </template>
+            <button type="button" class="home-feature-control" aria-label="Next dining location" data-on:click="moveFeature(1)">
+              <img class="icon" src="assets/lucide/chevron-right.svg" alt="" />
+            </button>
+          </div>
+        </template>
+      </div>
     </template>
   </section>
 

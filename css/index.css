@@ -93,8 +93,7 @@
   vertical-align: middle;
 }
 .sortable-table { table-layout: fixed; }
-.sortable-table thead th:first-child { width: 48%; }
-.sortable-table thead th:nth-child(2) { width: 28%; }
+.sortable-table thead th:first-child { width: 62%; }
 .sortable-table tr > :last-child, .nutrition-table tr > :last-child { text-align: right; }
 .sortable-table thead, .nutrition-table thead { background: var(--soft); color: var(--black); }
 .sortable-table thead th { font-size: .875rem; }
@@ -132,8 +131,7 @@ th[aria-sort] .sort-button, .sort-button:hover { color: var(--negative); }
   .sortable-table { font-size: .875rem; }
   .sortable-table th, .sortable-table td { padding-inline: var(--space-2); }
   .sortable-table th, .sortable-table td { overflow-wrap: anywhere; }
-  .sortable-table thead th:first-child { width: 37%; }
-  .sortable-table thead th:nth-child(2) { width: 30%; }
+  .sortable-table thead th:first-child { width: 56%; }
   .sort-button { gap: 4px; }
 }
 @media (max-width: 355px) { .chart-field-grid { grid-template-columns: minmax(0, 1fr); } }

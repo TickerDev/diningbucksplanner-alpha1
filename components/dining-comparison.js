@@ -1,4 +1,4 @@
-import { diningAvailability, diningClient, diningInfoLink, diningResource, formatPrice, lowestListedPrice, nutrientFields } from '../js/dining-data.js?v=menu-nutrition-1';
+import { diningAvailability, diningClient, diningInfoLink, diningResource, nutrientFields } from '../js/dining-data.js?v=menu-nutrition-1';
 
 const firstFeaturedLocation = '23-at-sneed-sneed-hall';
 const rotationInterval = 7000;
@@ -81,23 +81,13 @@ export default ({ resource, state, refs, onMount }) => {
       },
       rows() {
         const direction = this.sortDirection === 'ascending' ? 1 : -1;
-        return (this.dining.value?.locations ?? []).map(location => {
-          const cents = lowestListedPrice(location);
-          return {
-            id: location.id, name: location.name, building: location.building,
-            status: diningAvailability(location), cents,
-            price: cents === null ? 'Unavailable' : formatPrice(cents),
-            href: diningInfoLink(location.id),
-          };
-        }).sort((a, b) => {
-          if (this.sortColumn === 'price') {
-            if (a.cents === null && b.cents !== null) return 1;
-            if (a.cents !== null && b.cents === null) return -1;
-            if (a.cents !== null && a.cents !== b.cents) return (a.cents - b.cents) * direction;
-          }
-          return (a.name.localeCompare(b.name) || (a.building ?? '').localeCompare(b.building ?? '')) *
-            (this.sortColumn === 'name' ? direction : 1);
-        });
+        return (this.dining.value?.locations ?? []).map(location => ({
+          id: location.id, name: location.name, building: location.building,
+          status: diningAvailability(location),
+          href: diningInfoLink(location.id),
+        })).sort((a, b) =>
+          (a.name.localeCompare(b.name) || (a.building ?? '').localeCompare(b.building ?? '')) *
+            (this.sortColumn === 'name' ? direction : 1));
       },
       nutritionOptions() {
         return (this.nutrition.value?.documents ?? []).flatMap(document => document.items.map(item => ({

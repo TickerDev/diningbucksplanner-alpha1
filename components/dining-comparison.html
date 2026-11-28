@@ -78,9 +78,6 @@
                     <button type="button" class="sort-button" data-on:click="sort('name')">Location <img class="icon" src="assets/lucide/arrow-up-down.svg" alt="" /></button>
                   </th>
                   <th scope="col">Scheduled availability</th>
-                  <th scope="col" data-bind:aria-sort="sortColumn === 'price' ? sortDirection : null">
-                    <button type="button" class="sort-button" data-on:click="sort('price')">Lowest listed item price <img class="icon" src="assets/lucide/arrow-up-down.svg" alt="" /></button>
-                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -88,7 +85,6 @@
                   <tr>
                     <td><a data-bind:href="row.href">{{row.name}}</a><br><span class="location-building">{{row.building}}</span></td>
                     <td><span class="dining-status" data-bind:data-status="row.status.state">{{row.status.label}}</span></td>
-                    <td>{{row.price}}</td>
                   </tr>
                 </template>
               </tbody>

@@ -8,7 +8,22 @@ export function diningClient() {
 }
 
 export function diningResource(resource, load = (api, signal) => api.getDining({ signal })) {
-  return resource(() => true, (_, { signal }) => load(diningClient(), signal), {
+  return resource(() => true, async (_, { signal }) => {
+    // Prepare the local view during prerendering, then request fresh data on activation.
+    if (document.prerendering) {
+      await new Promise((resolve) => {
+        function resume() {
+          document.removeEventListener('prerenderingchange', resume);
+          signal.removeEventListener('abort', resume);
+          resolve();
+        }
+        document.addEventListener('prerenderingchange', resume, { once: true });
+        signal.addEventListener('abort', resume, { once: true });
+      });
+    }
+    signal.throwIfAborted();
+    return load(diningClient(), signal);
+  }, {
     initialValue: null,
     onError() {},
   });

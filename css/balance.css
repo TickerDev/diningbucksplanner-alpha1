@@ -1,21 +1,31 @@
-.balance-charts,
-.balance-suggestions {
+.balance-charts, .balance-suggestions { display: grid; gap: var(--space-6); }
+.balance-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--section-gap); margin-block-end: var(--space-12); }
+.balance-charts p { margin-block: .5rem var(--space-4); color: var(--muted-strong); font-size: .875rem; }
+.balance-chart { min-width: 0; }
+.balance-chart chart-frame-component { aspect-ratio: 2 / 1; }
+.balance-chart chart-frame-component, .balance-chart .chart-frame { position: relative; }
+.balance-chart .chart-frame { height: 100%; }
+.balance-chart canvas { position: absolute; inset: 0; max-width: 100%; }
+.balance-chart p { min-block-size: 5.75rem; }
+.balance-chart .weekly-chart-unavailable { margin: 0; padding: var(--space-4); min-block-size: 0; }
+.balance-suggestions { grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr)); margin-block-start: var(--space-4); }
+.balance-suggestions figcaption { padding-block: var(--space-2); font-size: .875rem; }
+.suggestion-media {
+  position: relative;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
-  gap: 24px;
+  place-items: center;
+  aspect-ratio: 2 / 1;
+  background: var(--soft);
+  border-radius: var(--control-radius);
 }
+.suggestion-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.balance-suggestions a { font-weight: 700; }
+.balance-summary { display: flex; flex-wrap: wrap; gap: .25rem 1.5rem; margin-block: -1rem 1.75rem; color: var(--muted-strong); }
+@media (max-width: 750px) { .balance-charts { grid-template-columns: minmax(0, 1fr); } }
 
-.balance-chart {
-  min-width: 0;
-}
-
-.balance-suggestions figure {
-  margin: 0;
-}
-
-.balance-suggestions img {
-  display: block;
-  width: 100%;
-  aspect-ratio: 3 / 2;
-  object-fit: cover;
-}
+.weekly-spent { color: var(--ink); font-size: 1rem; font-variant-numeric: tabular-nums; }
+.weekly-target { color: var(--ink); font-weight: 700; }
+.weekly-breakdown { display: block; margin-block-start: var(--space-2); }
+.balance-suggestions img { border-radius: var(--control-radius); }
+.balance-suggestions figure:has(a:hover, a:focus-visible) .suggestion-media { outline: 1px solid var(--control-border); outline-offset: 2px; }
+.balance-suggestions a:hover { color: var(--scarlet); }

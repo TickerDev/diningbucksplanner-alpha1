@@ -47,19 +47,24 @@ export function pricedItems(location) {
     Number.isSafeInteger(item.priceCents) && item.priceCents >= 0 && !item.priceUnit);
 }
 
-export function availabilityLabel(location) {
-  const availability = location.availability;
-  if (availability?.open === true) return 'Scheduled open';
-  if (availability?.open !== false) return 'Hours unconfirmed';
+export function lowestListedPrice(location) {
+  const prices = pricedItems(location).map(item => item.priceCents);
+  return prices.length ? Math.min(...prices) : null;
+}
 
-  if (availability.basis === 'holiday') {
-    const exception = location.exceptions?.find(record => record.date === availability.date);
-    if (exception?.hours?.length === 0) return 'Closed for the holiday';
-    return 'Scheduled closed (holiday hours)';
-  }
-  return 'Scheduled closed';
+export function diningAvailability(location) {
+  const availability = location.availability;
+  if (availability?.open === true) return { state: 'open', label: 'Scheduled open' };
+  if (availability?.open !== false) return { state: 'unavailable', label: 'Hours unconfirmed' };
+
+  const holidayClosure = availability.basis === 'holiday' && location.exceptions?.some(exception =>
+    exception.date === availability.date && exception.kind === 'holiday' &&
+    (exception.allClosed === true || exception.hours?.length === 0));
+  return holidayClosure
+    ? { state: 'holiday', label: 'Closed for the holiday' }
+    : { state: 'closed', label: 'Scheduled closed' };
 }
 
 export function diningInfoLink(id) {
-  return `dining-info.html?location=${encodeURIComponent(id)}`;
+  return `dining-location.html?location=${encodeURIComponent(id)}`;
 }

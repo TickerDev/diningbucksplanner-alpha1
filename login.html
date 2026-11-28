@@ -6,6 +6,9 @@
     <meta name="description" content="Log in to Your Dining Bucks Planner." />
     <title>Login | Your Dining Bucks Planner</title>
     <link rel="stylesheet" href="css/styles.css" />
+    <link rel="stylesheet" href="css/navbar.css" />
+    <link rel="stylesheet" href="css/footer.css" />
+    <link rel="preload" href="components/navbar.html" as="fetch" crossorigin />
     <link rel="stylesheet" href="css/login.css" />
     <script src="vendor/plain.js" defer></script>
     <script src="js/app.js" defer></script>
@@ -14,11 +17,23 @@
     <a class="skip-link" href="#main-content">Skip to content</a>
     <navbar-component page="{{currentPage}}"></navbar-component>
     <main id="main-content" class="login-main" tabindex="-1">
-      <section class="login-content" aria-labelledby="login-heading">
+      <section class="login-content rule-section" aria-labelledby="login-heading">
         <h1 id="login-heading">Login</h1>
-        <p class="login-status">Opening the sample Balance page…</p>
-        <a href="balance.html">Continue to Balance</a>
+        <p class="login-status" id="login-help">Enter an email address and password.</p>
+        <form id="login-form" class="login-form" action="balance.html" aria-describedby="login-help" autocomplete="off">
+          <!-- The fields intentionally have no names, so the browser never submits their values. -->
+          <form-field-component class="login-field">
+            <label for="login-email">Email address</label>
+            <input id="login-email" class="control" type="email" pattern="[^@\s]+@[^@\s]+\.[^@\s]+" title="Use the format name@example.com" required />
+          </form-field-component>
+          <form-field-component class="login-field">
+            <label for="login-password">Password</label>
+            <input id="login-password" class="control" type="password" required />
+          </form-field-component>
+          <button class="login-button login-submit button button-primary" type="submit">Log in</button>
+        </form>
       </section>
     </main>
+    <footer-component page="{{currentPage}}"></footer-component>
   </body>
 </html>

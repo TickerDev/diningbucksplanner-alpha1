@@ -6,12 +6,15 @@
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Balance | Your Dining Bucks Planner</title>
   <link rel="stylesheet" href="css/styles.css" />
+  <link rel="stylesheet" href="css/navbar.css" />
+  <link rel="stylesheet" href="css/footer.css" />
+  <link rel="preload" href="components/navbar.html" as="fetch" crossorigin />
   <link rel="stylesheet" href="css/balance.css" />
   <!-- Loads the Plain runtime, which exposes the global Plain object. -->
   <script src="vendor/plain.js" defer></script>
   <!-- Starts Plain.createApp() and supplies shared state and navigation settings. -->
   <script src="js/app.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.5.1" defer></script>
+  <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin />
   <script src="js/balance.js" defer></script>
 
 </head>
@@ -30,22 +33,28 @@
   <navbar-component page="{{currentPage}}"></navbar-component>
   <main id="main-content" tabindex="-1">
     <div class="page-placeholder">
-      <h1>{{currentPage}}</h1> <!-- Plain inserts currentPage as text and updates it when the value changes. -->
-      <template data-if="signedIn">
-        <p>Demo mode is active for this visit.</p>
-      </template>
-      <p>You’re viewing sample balance and spending data.</p>
-      <p>Sample spending target: 10.50 Dining Bucks per day.</p>
+      <header class="page-heading"><h1>{{currentPage}}</h1></header>
+      <div class="balance-summary">
+        <template data-if="signedIn">
+          <p>Signed in for this visit.</p>
+        </template>
+        <p>You’re viewing sample balance and spending data.</p>
+        <p>Sample spending target: 10.50 Dining Bucks per day.</p>
+      </div>
       <div class="balance-charts">
-        <section class="balance-chart">
+        <section class="balance-chart rule-section">
           <h2>Last Week</h2>
           <p id="last-week-summary"></p>
-          <canvas id="last-week" role="img" aria-labelledby="last-week-summary"></canvas>
+          <chart-frame-component>
+            <canvas id="last-week" role="img" aria-labelledby="last-week-summary"></canvas>
+          </chart-frame-component>
         </section>
-        <section class="balance-chart">
+        <section class="balance-chart rule-section">
           <h2>This Week</h2>
           <p id="this-week-summary"></p>
-          <canvas id="this-week" role="img" aria-labelledby="this-week-summary"></canvas>
+          <chart-frame-component>
+            <canvas id="this-week" role="img" aria-labelledby="this-week-summary"></canvas>
+          </chart-frame-component>
         </section>
       </div>
       <dining-suggestions-component></dining-suggestions-component>

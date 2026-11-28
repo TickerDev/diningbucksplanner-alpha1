@@ -29,22 +29,28 @@ const navigation = [
 
 // Read the actual HTML filename; a directory URL opens index.html (Home).
 const currentFile = location.pathname.split('/').pop() || 'index.html';
-const activePage = navigation.find((item) => item.href === currentFile);
+const navigationFile = currentFile === 'dining-location.html' ? 'dining-info.html' : currentFile;
+const activePage = navigation.find((item) => item.href === navigationFile);
+const appBase = new URL('../', document.currentScript.src);
 
-// This flag only controls sign-in status in the interface.
-const signInKey = 'dining-bucks-demo';
-let signedIn = false;
-try {
-  if (currentFile === 'login.html') {
-    sessionStorage.setItem(signInKey, 'active');
-  }
-  signedIn = sessionStorage.getItem(signInKey) === 'active';
-} catch {
-  // The sample pages are still usable when browser storage is unavailable.
+if (currentFile === 'dining-info.html' && new URLSearchParams(location.search).has('location')) {
+  const detail = new URL('dining-location.html', appBase);
+  detail.search = location.search;
+  detail.hash = location.hash;
+  location.replace(detail.href);
 }
 
-if (currentFile === 'login.html') {
-  location.replace('balance.html');
+// This client-set cookie only controls the prototype's interface.
+const signInCookie = 'dining-bucks-authenticated=true';
+const secure = appBase.protocol === 'https:' ? '; Secure' : '';
+const signInCookieOptions = `Path=${appBase.pathname}; SameSite=Lax${secure}`;
+
+function isSignedIn() {
+  try {
+    return document.cookie.split(';').some((cookie) => cookie.trim() === signInCookie);
+  } catch {
+    return false;
+  }
 }
 
 // Plain keeps the page label available to reactive bindings and component props.
@@ -52,23 +58,64 @@ const state = Plain.reactive({
   currentPage: activePage
     ? activePage.label
     : (currentFile === 'signup.html' ? 'Sign Up' : 'Home'),
-  signedIn,
+  signedIn: isSignedIn(),
 });
 
-document.title = `${state.currentPage} | Your Dining Bucks Planner`;
+document.addEventListener('click', (event) => {
+  if (event.target.closest('[data-log-out]')) {
+    document.cookie = `${signInCookie}; ${signInCookieOptions}; Max-Age=0`;
+    location.assign(new URL('login.html', appBase));
+    return;
+  }
+
+  const openMenu = document.querySelector('.profile-menu[open]');
+  if (openMenu && !openMenu.contains(event.target)) openMenu.open = false;
+});
+
+document.addEventListener('keydown', (event) => {
+  if (event.key !== 'Escape') return;
+  const openMenu = event.target.closest('.profile-menu[open]');
+  if (!openMenu) return;
+  openMenu.open = false;
+  openMenu.querySelector('summary').focus();
+});
+
+window.addEventListener('pageshow', (event) => {
+  if (event.persisted) state.signedIn = isSignedIn();
+});
+
+const pageTitle = currentFile === 'dining-location.html' ? 'Dining Location' : state.currentPage;
+document.title = `${pageTitle} | Your Dining Bucks Planner`;
 
 // Each HTML page starts its own Plain app; ordinary links load a new document.
-Plain.createApp({
+const app = Plain.createApp({
   state,
+  // Known modules can load directly without a discovery request.
   components: {
-    'dining-comparison-component': { behavior: './dining-comparison.js' },
+    'form-field-component': { behavior: false },
+    'calendar-frame-component': { behavior: false },
+    'financial-statistics-component': { behavior: false },
+    'chart-frame-component': { behavior: false },
+    'table-frame-component': { behavior: false },
+    'page-heading-component': { behavior: './page-heading.js' },
+    'loading-skeleton-component': { behavior: false },
+    'navbar-component': { behavior: './navbar.js' },
+    'footer-component': { behavior: './footer.js' },
+    // Keep Home's template and behavior on the same cache revision.
+    'dining-comparison-component': {
+      url: './components/dining-comparison.html?v=home-landing-6',
+      behavior: './dining-comparison.js?v=home-landing-6',
+    },
     'dining-suggestions-component': { behavior: './dining-suggestions.js' },
+    'dining-info-component': { behavior: './dining-info.js' },
+    'dining-signup-component': { behavior: false },
   },
-  // Warm shared component files early; mounting reuses the HTML and behavior loads.
+  // Warm the components used by this page.
   preload: [
     'navbar-component',
     'footer-component',
-    ...(currentFile === 'dining-info.html' ? ['dining-info-component'] : []),
+    ...(activePage?.id === 'dining-info' ? ['dining-info-component'] : []),
+    ...(currentFile === 'index.html' ? ['dining-comparison-component'] : []),
   ],
   settings: { // Shared configuration available as settings.navigation in components.
     dates: {
@@ -77,13 +124,77 @@ Plain.createApp({
     },
     navigation,
   },
-  base: new URL('../', document.currentScript.src).href, // Resolve component files from the project root.
+  base: appBase.href, // Resolve component files from the project root.
   development: // Enable Plain's development diagnostics when running locally.
     location.hostname === 'localhost' || location.hostname === '127.0.0.1',
 });
 
 // --- Interactive Burn-Up Chart Engine ---
-function updateSpendingGraph() {
+let projectionFrame;
+
+function drawProjection(line, point, gauge, x, y, height, gaugeBottom, animate) {
+  cancelAnimationFrame(projectionFrame);
+  const start = [Number(line.getAttribute('x2')), Number(line.getAttribute('y2')),
+    Number(gauge.getAttribute('height'))];
+  const end = [x, y, height];
+
+  function draw(progress) {
+    const [nextX, nextY, nextHeight] = end.map((value, index) =>
+      start[index] + (value - start[index]) * progress);
+    line.setAttribute('x2', nextX);
+    line.setAttribute('y2', nextY);
+    point.setAttribute('x1', nextX);
+    point.setAttribute('x2', nextX);
+    point.setAttribute('y1', nextY);
+    point.setAttribute('y2', nextY);
+    gauge.setAttribute('y', gaugeBottom - nextHeight);
+    gauge.setAttribute('height', nextHeight);
+  }
+
+  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches || end.every((value, index) => value === start[index])) {
+    draw(1);
+    return;
+  }
+
+  const started = performance.now();
+  function tick(now) {
+    const progress = Math.max(0, Math.min((now - started) / 190, 1));
+    draw(1 - (1 - progress) ** 3);
+    if (progress < 1) projectionFrame = requestAnimationFrame(tick);
+  }
+  projectionFrame = requestAnimationFrame(tick);
+}
+const projectionAxisMoney = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  maximumFractionDigits: 2,
+  minimumFractionDigits: 0,
+});
+const projectionCompactMoney = new Intl.NumberFormat('en-US', {
+  style: 'currency',
+  currency: 'USD',
+  notation: 'compact',
+  maximumFractionDigits: 1,
+});
+
+function formatProjectionTick(amount) {
+  return amount >= 10000 && amount < 1e15
+    ? projectionCompactMoney.format(amount)
+    : amount >= 1e15 ? `$${amount.toExponential(1)}` : projectionAxisMoney.format(amount);
+}
+
+const projectionBalanceMoney = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
+
+function showProjectionStatus(state, label, value = '') {
+  const status = document.getElementById('status-tag-text');
+  const amount = document.getElementById('projection-status-value');
+  status.dataset.state = state;
+  document.getElementById('projection-status-label').textContent = label;
+  amount.textContent = value;
+  amount.hidden = !value;
+}
+
+function updateSpendingGraph(animate = true) {
   const budgetInput = document.getElementById('dining-budget');
   const spendingInput = document.getElementById('planned-spending');
 
@@ -92,9 +203,9 @@ function updateSpendingGraph() {
   const gaugeFill = document.getElementById('gauge-spent-fill');
   const labelBudget = document.getElementById('label-max-budget');
   const statusText = document.getElementById('status-tag-text');
-  const statusBg = document.getElementById('status-tag-bg');
+  const chartCard = statusText?.closest('.chart-card');
 
-  if (!budgetInput || !spendingInput || !lineProj) return;
+  if (!budgetInput || !spendingInput || !lineProj || !pointFinish || !gaugeFill || !chartCard) return;
 
   // Configuration Constants matching SVG ViewBox
   const totalDays = 112;      // 16 weeks * 7 days
@@ -111,14 +222,25 @@ function updateSpendingGraph() {
   // Retrieve user inputs
   const budget = budgetInput.value === '' ? 2200 : budgetInput.valueAsNumber;
   const dailySpend = spendingInput.value === '' ? 0 : spendingInput.valueAsNumber;
-  const projectedTotal = dailySpend * totalDays;
+  const projectedSpend = dailySpend * totalDays;
   if (!budgetInput.validity.valid || !spendingInput.validity.valid ||
-      !Number.isFinite(budget) || !Number.isFinite(projectedTotal)) {
-    statusText.textContent = 'Enter valid, nonnegative amounts';
+      !Number.isFinite(budget) || !Number.isFinite(projectedSpend)) {
+    showProjectionStatus('invalid', 'Enter valid, nonnegative amounts');
     return;
   }
 
-  if (labelBudget) labelBudget.textContent = `$${budget.toLocaleString()}`;
+  if (labelBudget) labelBudget.textContent = projectionAxisMoney.format(budget);
+  document.getElementById('budget-axis-max').textContent = formatProjectionTick(budget);
+  document.getElementById('budget-axis-mid').textContent = formatProjectionTick(budget / 2);
+  document.getElementById('line-target').setAttribute('y2', budget > 0 ? yCeil : yBase);
+
+  // Compare in cents when the values fit, so exact-budget projections stay exact.
+  const budgetCents = Math.round(budget * 100);
+  const dailyCents = Math.round(dailySpend * 100);
+  const useCents = Number.isSafeInteger(budgetCents) && Number.isSafeInteger(dailyCents * totalDays);
+  const available = useCents ? budgetCents : budget;
+  const daily = useCents ? dailyCents : dailySpend;
+  const projectedTotal = daily * totalDays;
 
   // 1. Calculate trajectory line and intersection
   let xTarget = xMax;
@@ -129,67 +251,56 @@ function updateSpendingGraph() {
     // Zero spending: flat line at $0
     xTarget = xMax;
     yTarget = yBase;
-  } else if (projectedTotal > budget) {
+  } else if (projectedTotal > available) {
     // Budget is exceeded before the end of semester
     isOverBudget = true;
-    const daysUntilEmpty = budget / dailySpend;
+    const daysUntilEmpty = available / daily;
     const progress = Math.max(0, Math.min(1, daysUntilEmpty / totalDays));
     xTarget = xOrigin + (plotWidth * progress);
     yTarget = yCeil; // Reaches full budget ceiling early
   } else {
     // Budget survives the full semester
-    const spendFraction = projectedTotal / budget;
+    const spendFraction = projectedTotal / available;
     xTarget = xMax;
     yTarget = yBase - (plotHeight * spendFraction);
   }
 
-  // Update line and terminal dot
-  lineProj.setAttribute('x1', xOrigin);
-  lineProj.setAttribute('y1', yBase);
-  lineProj.setAttribute('x2', xTarget);
-  lineProj.setAttribute('y2', yTarget);
+  // The displayed trajectory, endpoint and gauge share one animation.
+  const fillFraction = budget > 0 ? Math.min(1, projectedTotal / available) : Number(dailySpend > 0);
+  drawProjection(lineProj, pointFinish, gaugeFill, xTarget, yTarget,
+    gaugeTotalHeight * fillFraction, gaugeTop + gaugeTotalHeight, animate);
+  chartCard.classList.toggle('is-over-budget', isOverBudget);
 
-  pointFinish.setAttribute('cx', xTarget);
-  pointFinish.setAttribute('cy', yTarget);
-
-  const themeColor = isOverBudget ? '#D32F2F' : '#2E7D32';
-  lineProj.setAttribute('stroke', themeColor);
-  pointFinish.setAttribute('fill', themeColor);
-
-  // 2. Update Y-Axis Vertical Balance Bar
-  const fillFraction = budget > 0 ? Math.min(1, projectedTotal / budget) : Number(dailySpend > 0);
-  const fillHeight = gaugeTotalHeight * fillFraction;
-  const fillY = (gaugeTop + gaugeTotalHeight) - fillHeight;
-
-  gaugeFill.setAttribute('y', fillY);
-  gaugeFill.setAttribute('height', fillHeight);
-  gaugeFill.setAttribute('fill', isOverBudget ? '#EF5350' : '#81C784');
-
-  // 3. Update Status Banner
-  if (statusText && statusBg) {
-    if (dailySpend <= 0) {
-      statusText.textContent = "Enter daily spend to project";
-      statusText.setAttribute('fill', '#555555');
-    } else if (isOverBudget) {
-      const daysLeft = Math.floor(budget / dailySpend);
-      statusText.textContent = `Alert: Budget empty on Day ${daysLeft}!`;
-      statusText.setAttribute('fill', '#D32F2F');
-    } else {
-      const surplus = budget - projectedTotal;
-      statusText.textContent = `On Track! +$${surplus.toFixed(0)} leftover`;
-      statusText.setAttribute('fill', '#2E7D32');
-    }
+  if (dailySpend <= 0) {
+    showProjectionStatus('neutral', 'Enter daily spend to project');
+  } else if (isOverBudget) {
+    const daysLeft = Math.floor(available / daily);
+    showProjectionStatus('over', 'Projected budget depletion', `Day ${daysLeft}`);
+  } else {
+    const surplus = (available - projectedTotal) / (useCents ? 100 : 1);
+    showProjectionStatus('on', 'Projected balance after 112 days', projectionBalanceMoney.format(surplus));
   }
 }
 
 // Bind live events
-document.addEventListener('DOMContentLoaded', () => {
+app.ready().then(() => {
+  const loginForm = document.getElementById('login-form');
+  loginForm?.addEventListener('submit', () => {
+    try {
+      document.cookie = `${signInCookie}; ${signInCookieOptions}`;
+    } catch {
+      // Let the form open Balance even when cookies are unavailable.
+    }
+    loginForm.reset();
+  });
+
   const bInput = document.getElementById('dining-budget');
   const sInput = document.getElementById('planned-spending');
 
   if (bInput && sInput) {
-    bInput.addEventListener('input', updateSpendingGraph);
-    sInput.addEventListener('input', updateSpendingGraph);
-    updateSpendingGraph();
+    const updateFromInput = () => updateSpendingGraph();
+    bInput.addEventListener('input', updateFromInput);
+    sInput.addEventListener('input', updateFromInput);
+    updateSpendingGraph(false);
   }
 });

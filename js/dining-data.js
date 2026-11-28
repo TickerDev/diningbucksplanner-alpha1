@@ -1,10 +1,66 @@
-import { createDiningApi } from './dining-api.js';
+import { createDiningApi, DiningApiError } from './dining-api.js';
 
 // Public HTTPS base URL for the separately deployed dining API.
-const diningApiBaseUrl = 'https://ttudiningapiunofficial.dorelboim.com';
+const DEFAULT_DINING_API_BASE_URL = 'https://ttudiningapiunofficial.dorelboim.com';
+const API_OVERRIDE_STORAGE_KEY = 'dining-api-base-url';
 
-export function diningClient() {
-  return createDiningApi({ baseUrl: diningApiBaseUrl });
+function isLoopbackHost(hostname) {
+  return hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]' || hostname === '::1';
+}
+
+function validateApiBaseUrl(raw) {
+  if (typeof raw !== 'string' || !raw.trim()) return null;
+  try {
+    const parsed = new URL(raw.trim());
+    if (parsed.username || parsed.password || parsed.search || parsed.hash) return null;
+    if (parsed.protocol === 'https:') return parsed.href.replace(/\/+$/, '');
+    if (parsed.protocol === 'http:' && isLoopbackHost(parsed.hostname)) {
+      return parsed.href.replace(/\/+$/, '');
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Resolve the active TTU Dining API base URL.
+ * Defaults to the public HTTPS deployment. When running on a local loopback host,
+ * developers can point to an authorized local API via ?api=http://127.0.0.1:3001
+ * (persisted for the browser session; ?api=default resets to the public endpoint).
+ */
+export function getDiningApiBaseUrl() {
+  const globalOverride = validateApiBaseUrl(globalThis.__DINING_API_BASE_URL__);
+  if (globalOverride) return globalOverride;
+
+  if (typeof location !== 'undefined' && isLoopbackHost(location.hostname)) {
+    try {
+      const param = new URLSearchParams(location.search).get('api');
+      if (param === 'default' || param === 'reset') {
+        sessionStorage.removeItem(API_OVERRIDE_STORAGE_KEY);
+      } else if (param) {
+        const validated = validateApiBaseUrl(param);
+        if (validated) {
+          sessionStorage.setItem(API_OVERRIDE_STORAGE_KEY, validated);
+          return validated;
+        }
+      }
+      const stored = validateApiBaseUrl(sessionStorage.getItem(API_OVERRIDE_STORAGE_KEY));
+      if (stored) return stored;
+    } catch {
+      // Ignore storage/URL access errors and fall back to default.
+    }
+  }
+
+  return DEFAULT_DINING_API_BASE_URL;
+}
+
+export function isLocalApiOverride() {
+  return getDiningApiBaseUrl() !== DEFAULT_DINING_API_BASE_URL;
+}
+
+export function diningClient(options = {}) {
+  return createDiningApi({ baseUrl: getDiningApiBaseUrl(), ...options });
 }
 
 export function diningResource(resource, load = (api, signal) => api.getDining({ signal })) {
@@ -24,8 +80,280 @@ export const nutrientFields = [
   ['sugar', 'Sugar', 'g'],
 ];
 
+const ALLERGEN_LABELS = {
+  gluten: 'Gluten',
+  milk: 'Milk',
+  eggs: 'Eggs',
+  fish: 'Fish',
+  shellfish: 'Shellfish',
+  treeNuts: 'Tree Nuts',
+  peanuts: 'Peanuts',
+  wheat: 'Wheat',
+  soy: 'Soy',
+  meat: 'Meat',
+  animalProducts: 'Animal Products',
+  corn: 'Corn',
+  seeds: 'Seeds',
+  sulfites: 'Sulfites',
+  nitrates: 'Nitrates',
+  yeast: 'Yeast',
+  alcohol: 'Alcohol',
+  artificialColoring: 'Artificial Coloring',
+  onion: 'Onion',
+  garlic: 'Garlic',
+  msg: 'MSG',
+  crustaceanShellfish: 'Crustacean Shellfish',
+  molluscanShellfish: 'Molluscan Shellfish',
+  sesame: 'Sesame',
+  celery: 'Celery',
+  mustard: 'Mustard',
+  lupin: 'Lupin',
+  crossContact: 'Cross-Contact',
+};
+
+export function formatAllergenName(key) {
+  if (typeof key !== 'string' || !key) return '';
+  if (ALLERGEN_LABELS[key]) return ALLERGEN_LABELS[key];
+  return key
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .replace(/^./, ch => ch.toUpperCase());
+}
+
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 export const formatPrice = cents => dollars.format(cents / 100);
+
+export function formatCatalogPrice(item) {
+  if (!item) return 'Price unavailable';
+  if (typeof item.price === 'string' && item.price.trim()) {
+    return item.priceUnit ? `${item.price} ${item.priceUnit}` : item.price;
+  }
+  if (Number.isSafeInteger(item.priceCents) && item.priceCents >= 0) {
+    const base = formatPrice(item.priceCents);
+    return item.priceUnit ? `${base} ${item.priceUnit}` : base;
+  }
+  if (item.priceRange && Number.isSafeInteger(item.priceRange.minCents) && Number.isSafeInteger(item.priceRange.maxCents)) {
+    if (item.priceRange.minCents === item.priceRange.maxCents) {
+      return formatPrice(item.priceRange.minCents);
+    }
+    return `${formatPrice(item.priceRange.minCents)} – ${formatPrice(item.priceRange.maxCents)}`;
+  }
+  return 'Price unavailable';
+}
+
+export function isCatalogUnauthorizedError(error) {
+  return error instanceof DiningApiError && error.status === 403;
+}
+
+export function isCatalogNotFoundError(error) {
+  return error instanceof DiningApiError && error.status === 404;
+}
+
+export function catalogErrorMessage(error, fallback = 'The food catalog is currently unavailable.') {
+  if (!error) return '';
+  if (error instanceof DiningApiError) {
+    if (error.status === 403) {
+      return 'The structured food catalog requires an authorized API instance. Published campus dining hours and menus remain available.';
+    }
+    if (error.status === 404) {
+      return 'This location does not have a structured food catalog entry. Published hours and external links remain available.';
+    }
+    if (error.status === 400 && error.apiMessage) {
+      return error.apiMessage;
+    }
+    if (error.status === 502 || error.status === 503) {
+      return 'The food catalog service is temporarily unavailable. Please try again.';
+    }
+    if (error.apiMessage) return error.apiMessage;
+  }
+  return fallback;
+}
+
+export function formatNutrientDisplay(entry) {
+  if (!entry || entry.display === null || entry.display === undefined) return null;
+  const text = String(entry.display);
+  if (!entry.unit) return text;
+  if (entry.unit === '%') return `${text}%`;
+  return `${text}${entry.unit === 'g' || entry.unit === 'mg' || entry.unit === 'mcg' ? entry.unit : ` ${entry.unit}`}`;
+}
+
+export function formatDailyValue(entry) {
+  if (!entry || !Number.isFinite(entry.dailyValuePercent)) return '';
+  return `${Math.round(entry.dailyValuePercent)}%`;
+}
+
+const NUTRITION_LABEL_SPEC = [
+  { key: 'fat', label: 'Total Fat', level: 'major', section: 'main', alwaysShow: true },
+  { key: 'saturatedFat', label: 'Saturated Fat', level: 'sub', section: 'main' },
+  { key: 'transFat', label: 'Trans Fat', level: 'sub', section: 'main' },
+  { key: 'polyunsaturatedFat', label: 'Polyunsaturated Fat', level: 'sub', section: 'main' },
+  { key: 'monounsaturatedFat', label: 'Monounsaturated Fat', level: 'sub', section: 'main' },
+  { key: 'cholesterol', label: 'Cholesterol', level: 'major', section: 'main', alwaysShow: true },
+  { key: 'sodium', label: 'Sodium', level: 'major', section: 'main', alwaysShow: true },
+  { key: 'carbs', label: 'Total Carbohydrate', level: 'major', section: 'main', alwaysShow: true },
+  { key: 'fiber', label: 'Dietary Fiber', level: 'sub', section: 'main' },
+  { key: 'sugar', label: 'Total Sugars', level: 'sub', section: 'main' },
+  { key: 'addedSugar', label: 'Includes Added Sugars', level: 'sub-deep', section: 'main' },
+  { key: 'sugarAlcohol', label: 'Sugar Alcohol', level: 'sub', section: 'main' },
+  { key: 'protein', label: 'Protein', level: 'major', section: 'main', alwaysShow: true },
+  { key: 'vitaminD', label: 'Vitamin D', level: 'mineral', section: 'vitamins' },
+  { key: 'calcium', label: 'Calcium', level: 'mineral', section: 'vitamins' },
+  { key: 'iron', label: 'Iron', level: 'mineral', section: 'vitamins' },
+  { key: 'potassium', label: 'Potassium', level: 'mineral', section: 'vitamins' },
+  { key: 'vitaminA', label: 'Vitamin A', level: 'mineral', section: 'vitamins' },
+  { key: 'vitaminC', label: 'Vitamin C', level: 'mineral', section: 'vitamins' },
+  { key: 'caffeine', label: 'Caffeine', level: 'mineral', section: 'vitamins', hideWhenZero: true },
+];
+
+/**
+ * Format an API FullNutrition object into structured FDA Nutrition Facts rows.
+ * Uses only API-provided FDA display values and dailyValuePercent without recalculating.
+ */
+export function buildNutritionFactsModel(nutrition) {
+  if (!nutrition || typeof nutrition !== 'object') return null;
+  const hasAny = Object.values(nutrition).some(entry => entry && entry.display !== null && entry.display !== undefined);
+  if (!hasAny) return null;
+
+  const caloriesEntry = nutrition.calories;
+  const fatCaloriesEntry = nutrition.fatCalories;
+  const caloriesDisplay = caloriesEntry && caloriesEntry.display !== null && caloriesEntry.display !== undefined
+    ? String(caloriesEntry.display)
+    : '—';
+  const fatCaloriesDisplay = fatCaloriesEntry && fatCaloriesEntry.display !== null && fatCaloriesEntry.display !== undefined
+    ? String(fatCaloriesEntry.display)
+    : null;
+
+  const mainRows = [];
+  const vitaminRows = [];
+
+  for (const spec of NUTRITION_LABEL_SPEC) {
+    const entry = nutrition[spec.key];
+    const valueText = formatNutrientDisplay(entry);
+    if (valueText === null) {
+      if (spec.alwaysShow) {
+        mainRows.push({
+          key: spec.key,
+          label: spec.label,
+          level: spec.level,
+          value: '—',
+          dv: '',
+          unavailable: true,
+        });
+      }
+      continue;
+    }
+    if (spec.hideWhenZero && entry.amount === 0) continue;
+
+    const row = {
+      key: spec.key,
+      label: spec.label,
+      level: spec.level,
+      value: valueText,
+      dv: formatDailyValue(entry),
+      unavailable: false,
+    };
+    if (spec.section === 'vitamins') {
+      vitaminRows.push(row);
+    } else {
+      mainRows.push(row);
+    }
+  }
+
+  return {
+    calories: caloriesDisplay,
+    fatCalories: fatCaloriesDisplay,
+    mainRows,
+    vitaminRows,
+  };
+}
+
+/**
+ * Create initial UI selection map for an item's customization groups.
+ * Returns a plain object keyed by groupId -> array of { modifierId, quantity, portionId }.
+ */
+export function createDefaultSelectionsState(groups) {
+  const result = {};
+  for (const group of groups ?? []) {
+    const defaultPortion = group.portionsEnabled && Array.isArray(group.portions) && group.portions.length
+      ? (group.portions.find(p => p.isDefault) ?? group.portions[0])
+      : null;
+
+    const selected = [];
+    for (const choice of group.choices ?? []) {
+      if (!choice.isDefault) continue;
+      if (defaultPortion) {
+        const matchedPortion = group.portions.find(p => Math.abs(p.multiplier - choice.defaultQuantity) < 1e-6)
+          ?? defaultPortion;
+        selected.push({
+          modifierId: choice.modifierId,
+          quantity: matchedPortion.multiplier,
+          portionId: matchedPortion.id,
+        });
+      } else {
+        selected.push({
+          modifierId: choice.modifierId,
+          quantity: choice.defaultQuantity,
+          portionId: null,
+        });
+      }
+    }
+    result[group.id] = selected;
+  }
+  return result;
+}
+
+/**
+ * Build the `groups` array for POST /api/catalog/calculate from UI selection state,
+ * strictly enforcing API constraints without duplicating calculation math.
+ */
+export function buildCalculateGroupsPayload(groups, selectionsByGroup) {
+  const payload = [];
+  for (const group of groups ?? []) {
+    const entries = selectionsByGroup?.[group.id] ?? [];
+    const choiceById = new Map((group.choices ?? []).map(c => [c.modifierId, c]));
+    const sanitized = [];
+    const seen = new Set();
+
+    for (const entry of entries) {
+      const choice = choiceById.get(entry.modifierId);
+      if (!choice || seen.has(choice.modifierId)) continue;
+      if (group.disallowUserChange && !choice.isDefault) continue;
+      if (group.maxSelections !== null && sanitized.length >= group.maxSelections) break;
+      seen.add(choice.modifierId);
+
+      if (group.portionsEnabled && Array.isArray(group.portions) && group.portions.length > 0) {
+        const portion = group.portions.find(p => p.id === entry.portionId)
+          ?? group.portions.find(p => p.isDefault)
+          ?? group.portions[0];
+        sanitized.push({
+          modifierId: choice.modifierId,
+          portionId: portion.id,
+        });
+      } else {
+        const limit = choice.maxQuantity ?? 100;
+        let qty = Number(entry.quantity);
+        if (!Number.isFinite(qty) || qty <= 0) {
+          qty = choice.isDefault ? choice.defaultQuantity : 1;
+        }
+        const isDefaultFraction = choice.isDefault && Math.abs(qty - choice.defaultQuantity) < 1e-6;
+        if (!isDefaultFraction) {
+          qty = Math.max(1, Math.min(limit, Math.round(qty)));
+        } else if (qty > limit) {
+          qty = limit;
+        }
+        sanitized.push({
+          modifierId: choice.modifierId,
+          quantity: qty,
+        });
+      }
+    }
+
+    payload.push({
+      groupId: group.id,
+      choices: sanitized,
+    });
+  }
+  return payload;
+}
 
 export function pricedItems(location) {
   return (location.menus ?? []).flatMap(menu => menu.items).filter(item =>

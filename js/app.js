@@ -60,6 +60,10 @@ document.title = `${state.currentPage} | Your Dining Bucks Planner`;
 // Each HTML page starts its own Plain app; ordinary links load a new document.
 Plain.createApp({
   state,
+  components: {
+    'dining-comparison-component': { behavior: './dining-comparison.js' },
+    'dining-suggestions-component': { behavior: './dining-suggestions.js' },
+  },
   // Warm shared component files early; mounting reuses the HTML and behavior loads.
   preload: [
     'navbar-component',
@@ -77,38 +81,6 @@ Plain.createApp({
   development: // Enable Plain's development diagnostics when running locally.
     location.hostname === 'localhost' || location.hostname === '127.0.0.1',
 });
-
-// --- Table Sorting Helper ---
-function sortDiningTable(button) {
-  const table = button.closest('table');
-  const tbody = table.tBodies[0];
-  const colIndex = Number(button.dataset.sortColumn);
-  const isNumeric = button.dataset.sortNumeric === 'true';
-  if (!tbody) return;
-
-  const isAscending = tbody.dataset.sortCol === String(colIndex) && tbody.dataset.sortDir === 'asc';
-  tbody.dataset.sortCol = colIndex;
-  tbody.dataset.sortDir = isAscending ? 'desc' : 'asc';
-
-  const rows = Array.from(tbody.rows);
-
-  rows.sort((rowA, rowB) => {
-    const rawA = rowA.cells[colIndex]?.innerText.trim() || '';
-    const rawB = rowB.cells[colIndex]?.innerText.trim() || '';
-
-    if (isNumeric) {
-      const valA = parseFloat(rawA.replace(/[^0-9.-]+/g, '')) || 0;
-      const valB = parseFloat(rawB.replace(/[^0-9.-]+/g, '')) || 0;
-      return isAscending ? valB - valA : valA - valB;
-    }
-
-    return isAscending ? rawB.localeCompare(rawA) : rawA.localeCompare(rawB);
-  });
-
-  tbody.append(...rows);
-  table.querySelector('[aria-sort]')?.removeAttribute('aria-sort');
-  button.closest('th').setAttribute('aria-sort', isAscending ? 'descending' : 'ascending');
-}
 
 // --- Interactive Burn-Up Chart Engine ---
 function updateSpendingGraph() {
@@ -212,9 +184,6 @@ function updateSpendingGraph() {
 
 // Bind live events
 document.addEventListener('DOMContentLoaded', () => {
-  document.querySelectorAll('#t [data-sort-column]').forEach((button) => {
-    button.addEventListener('click', () => sortDiningTable(button));
-  });
   const bInput = document.getElementById('dining-budget');
   const sInput = document.getElementById('planned-spending');
 

@@ -1,14 +1,4 @@
-import { diningAvailability, diningClient, diningInfoLink, diningResource, formatPrice, lowestListedPrice } from '../js/dining-data.js';
-
-const nutrients = [
-  ['calories', 'Calories', 'kcal'],
-  ['protein', 'Protein', 'g'],
-  ['carbs', 'Carbohydrates', 'g'],
-  ['fat', 'Fat', 'g'],
-  ['fiber', 'Fiber', 'g'],
-  ['sodium', 'Sodium', 'mg'],
-  ['sugar', 'Sugar', 'g'],
-];
+import { diningAvailability, diningClient, diningInfoLink, diningResource, formatPrice, lowestListedPrice, nutrientFields } from '../js/dining-data.js?v=menu-nutrition-1';
 
 const firstFeaturedLocation = '23-at-sneed-sneed-hall';
 const rotationInterval = 7000;
@@ -144,7 +134,7 @@ export default ({ resource, state, refs, onMount }) => {
       nutrientRows() {
         const item = this.nutritionItem;
         if (!item) return [];
-        return nutrients.map(([key, label, unit]) => ({
+        return nutrientFields.map(([key, label, unit]) => ({
           key, label, amount: item.nutrition[key] == null ? 'Unavailable' : `${item.nutrition[key]} ${unit}`,
         }));
       },

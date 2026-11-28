@@ -14,6 +14,16 @@ export function diningResource(resource, load = (api, signal) => api.getDining({
   });
 }
 
+export const nutrientFields = [
+  ['calories', 'Calories', 'kcal'],
+  ['protein', 'Protein', 'g'],
+  ['carbs', 'Carbohydrates', 'g'],
+  ['fat', 'Fat', 'g'],
+  ['fiber', 'Fiber', 'g'],
+  ['sodium', 'Sodium', 'mg'],
+  ['sugar', 'Sugar', 'g'],
+];
+
 const dollars = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' });
 export const formatPrice = cents => dollars.format(cents / 100);
 

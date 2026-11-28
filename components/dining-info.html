@@ -140,6 +140,9 @@
                     <template data-if="item.days"><span>{{item.days}}</span></template>
                     <template data-if="item.rotation"><span>{{item.rotation}}</span></template>
                     <template data-if="item.allergens"><span>Published allergen or dietary information: {{item.allergens}}</span></template>
+                    <template data-if="item.nutritionSummary">
+                      <span>Default item nutrition: {{item.nutritionSummary}}</span>
+                    </template>
                     <template data-for="link in item.links" data-key="link.key">
                       <a data-bind:href="link.href">{{link.label}}</a>
                     </template>

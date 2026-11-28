@@ -1,4 +1,4 @@
-import { diningAvailability, diningInfoLink, diningResource, formatPrice, lowestListedPrice } from '../js/dining-data.js';
+import { diningAvailability, diningInfoLink, diningResource, formatPrice, lowestListedPrice, nutrientFields } from '../js/dining-data.js?v=menu-nutrition-1';
 
 const weekdayFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' });
 
@@ -71,6 +71,10 @@ export default ({ resource }) => {
             ...menu,
             items: menu.items.map(item => ({
               ...item,
+              nutritionSummary: nutrientFields.flatMap(([field, label, unit]) => {
+                const value = item.menuNutrition?.[field];
+                return Number.isFinite(value) ? [`${label} ${value} ${unit}`] : [];
+              }).join(' · '),
               links: item.nutritionMatches?.map((match, index) => ({
                 key: `${match.url}#${match.itemId}`,
                 label: match.rotation ?? (item.nutritionMatches.length === 1 ? 'Nutrition' : `Nutrition record ${index + 1}`),

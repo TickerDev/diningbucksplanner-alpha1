@@ -11,7 +11,7 @@
     <link rel="preload" href="components/navbar.html" as="fetch" crossorigin />
     <script src="vendor/plain.js" defer></script>
     <script src="js/app.js" defer></script>
-    <script src="js/planner.js" defer></script>
+    <script type="module" src="js/planner.js"></script>
   </head>
   <body class="planner-page">
     <a class="skip-link" href="#main-content">Skip to content</a>
@@ -152,6 +152,17 @@
             <button type="button" id="btn-clear-day" class="btn-clear-day button">Clear</button>
             <span class="save-feedback" id="save-feedback" role="status">Saved!</span>
           </div>
+
+          <section class="planned-meals-section rule-section" id="planned-meals-section" aria-labelledby="planned-meals-heading">
+            <div class="planned-meals-header">
+              <h3 class="planned-meals-heading" id="planned-meals-heading">Planned Catalog Meals</h3>
+              <a class="planned-meals-browse-link" href="dining-info.html#food-catalog-section">Browse Food Catalog</a>
+            </div>
+            <p class="planned-meals-nutrition" id="planned-meals-nutrition" hidden></p>
+            <ul class="planned-meals-list" id="planned-meals-list" role="list"></ul>
+            <p class="planned-meals-empty" id="planned-meals-empty">No catalog meals added for this day yet.</p>
+            <p class="planned-meals-note">Catalog meals are saved locally in this browser. Manual budget inputs remain session-only.</p>
+          </section>
         </section>
       </div>
     </main>

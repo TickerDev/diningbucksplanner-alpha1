@@ -108,13 +108,15 @@ const app = Plain.createApp({
     },
     'dining-suggestions-component': { behavior: './dining-suggestions.js' },
     'dining-info-component': { behavior: './dining-info.js' },
+    'food-catalog-component': { behavior: './food-catalog.js' },
+    'meal-customizer-component': { behavior: './meal-customizer.js' },
     'dining-signup-component': { behavior: false },
   },
   // Warm the components used by this page.
   preload: [
     'navbar-component',
     'footer-component',
-    ...(activePage?.id === 'dining-info' ? ['dining-info-component'] : []),
+    ...(activePage?.id === 'dining-info' ? ['dining-info-component', 'food-catalog-component'] : []),
     ...(currentFile === 'index.html' ? ['dining-comparison-component'] : []),
   ],
   settings: { // Shared configuration available as settings.navigation in components.

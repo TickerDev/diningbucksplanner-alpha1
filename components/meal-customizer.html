@@ -1,0 +1,375 @@
+<section class="meal-customizer" aria-labelledby="customizer-heading" tabindex="-1" data-ref="panel">
+  <div class="customizer-top-bar">
+    <div>
+      <p class="customizer-kicker">Food Catalog Item</p>
+      <h2 id="customizer-heading">((item ? item.name : 'Loading item…'))</h2>
+    </div>
+    <button type="button" class="button customizer-close-btn" data-on:click="close">Close</button>
+  </div>
+
+  <template data-if="itemResource.initialPending || itemResource.refreshing">
+    <p class="resource-status" role="status">Loading item details and customization rules…</p>
+    <loading-skeleton-component></loading-skeleton-component>
+  </template>
+
+  <template data-if="itemResource.error">
+    <div class="catalog-notice catalog-notice-error" role="alert">
+      <p>{{loadErrorMessage}}</p>
+      <button type="button" class="button" data-on:click="retryLoad">Retry item</button>
+    </div>
+  </template>
+
+  <template data-if="item">
+    <div class="customizer-meta-row">
+      <span class="catalog-badge" data-bind:data-variant="item.source === 'nutritionix' ? 'nutritionix' : 'scraped'">{{sourceLabel}}</span>
+      <span class="catalog-badge" data-bind:data-variant="item.isCustomizable ? 'customizable' : 'static'">{{customizationLabel}}</span>
+      <span class="customizer-price-highlight">{{displayPrice}}</span>
+    </div>
+
+    <template data-if="item.description">
+      <p class="customizer-description">{{item.description}}</p>
+    </template>
+
+    <template data-if="dietaryBadges.length">
+      <ul class="catalog-tag-list" aria-label="Dietary attributes">
+        <template data-for="badge in dietaryBadges" data-key="badge">
+          <li class="catalog-badge" data-variant="dietary">{{badge}}</li>
+        </template>
+      </ul>
+    </template>
+
+    <div class="customizer-grid">
+      <div class="customizer-controls-col">
+        <div class="customizer-servings-bar">
+          <div class="servings-control-group">
+            <label for="customizer-servings">Servings</label>
+            <div class="qty-stepper">
+              <button type="button" class="button qty-btn" aria-label="Decrease servings"
+                data-bind:disabled="servings <= 0.5" data-on:click="stepServings(-0.5)">−</button>
+              <input id="customizer-servings" class="control qty-input" type="number" min="0.5" max="20" step="0.5"
+                data-bind:value="servingsInput" data-on:change="onServingsChange" />
+              <button type="button" class="button qty-btn" aria-label="Increase servings"
+                data-bind:disabled="servings >= 20" data-on:click="stepServings(0.5)">+</button>
+            </div>
+          </div>
+          <template data-if="canReset">
+            <button type="button" class="button" data-on:click="resetDefaults">Reset to defaults</button>
+          </template>
+        </div>
+
+        <template data-if="calcPending">
+          <p class="resource-status calc-status" role="status">Updating nutrition from calculator…</p>
+        </template>
+        <template data-if="calcError">
+          <p class="catalog-notice catalog-notice-error" role="alert">{{calcError}}</p>
+        </template>
+
+        <template data-if="groupViews.length">
+          <div class="customizer-groups" aria-label="Meal customization options">
+            <h3>Customize Ingredients &amp; Portions</h3>
+            <template data-for="group in groupViews" data-key="group.renderKey">
+              <fieldset class="customizer-group" data-bind:data-locked="group.disallowUserChange ? 'true' : 'false'">
+                <legend class="customizer-group-legend">
+                  <span class="customizer-group-title">{{group.name}}</span>
+                  <span class="customizer-group-rule">{{group.constraintSummary}}</span>
+                </legend>
+                <template data-if="group.description">
+                  <p class="customizer-group-desc">{{group.description}}</p>
+                </template>
+                <div class="customizer-group-flags">
+                  <template data-if="group.disallowUserChange">
+                    <span class="catalog-badge" data-variant="locked">Default ingredients only</span>
+                  </template>
+                  <template data-if="group.divideEvenly">
+                    <span class="catalog-badge" data-variant="info">Portion divided evenly</span>
+                  </template>
+                  <template data-if="group.portionsEnabled">
+                    <span class="catalog-badge" data-variant="info">Portion options</span>
+                  </template>
+                  <span class="customizer-selection-tally">{{group.selectionTally}}</span>
+                </div>
+
+                <template data-if="group.isSingle">
+                  <div class="choice-list">
+                    <div class="choice-row" data-bind:data-selected="group.noneSelected ? 'true' : 'false'">
+                      <label class="choice-label">
+                        <input type="radio"
+                          data-bind:name="group.radioName"
+                          data-bind:checked="group.noneSelected"
+                          data-on:change="selectSingle(group.id, '')" />
+                        <span class="choice-main">
+                          <span class="choice-name">None</span>
+                          <span class="choice-sub">Exclude this group</span>
+                        </span>
+                      </label>
+                    </div>
+                    <template data-for="choice in group.choices" data-key="choice.modifierId">
+                      <div class="choice-row"
+                        data-bind:data-selected="choice.isSelected ? 'true' : 'false'"
+                        data-bind:data-disabled="choice.isDisabled ? 'true' : 'false'">
+                        <label class="choice-label">
+                          <input type="radio"
+                            data-bind:name="group.radioName"
+                            data-bind:checked="choice.isSelected"
+                            data-bind:disabled="choice.isDisabled"
+                            data-on:change="selectSingle(group.id, choice.modifierId)" />
+                          <span class="choice-main">
+                            <span class="choice-name">
+                              {{choice.name}}
+                              <template data-if="choice.isDefault"><span class="choice-default-tag">Default</span></template>
+                            </span>
+                            <span class="choice-sub">{{choice.metaLine}}</span>
+                          </span>
+                        </label>
+                        <template data-if="choice.isSelected && choice.showPortionControl">
+                          <div class="choice-extra-control">
+                            <label class="sr-only" data-bind:for="choice.portionControlId">Portion for {{choice.name}}</label>
+                            <select class="control portion-select" data-bind:id="choice.portionControlId"
+                              data-bind:value="choice.selectedPortionId"
+                              data-on:change="changePortion(group.id, choice.modifierId, $event)">
+                              <template data-for="portion in group.portions" data-key="portion.id">
+                                <option data-bind:value="portion.id" data-bind:selected="portion.id === choice.selectedPortionId">{{portion.name}}</option>
+                              </template>
+                            </select>
+                          </div>
+                        </template>
+                        <template data-if="choice.isSelected && choice.showQuantityControl">
+                          <div class="choice-extra-control qty-stepper">
+                            <button type="button" class="button qty-btn"
+                              data-bind:aria-label="'Decrease quantity of ' + choice.name"
+                              data-bind:disabled="!choice.canDecrement"
+                              data-on:click="stepChoiceQuantity(group.id, choice.modifierId, -1)">−</button>
+                            <span class="qty-readout" aria-live="polite">{{choice.quantityDisplay}}</span>
+                            <button type="button" class="button qty-btn"
+                              data-bind:aria-label="'Increase quantity of ' + choice.name"
+                              data-bind:disabled="!choice.canIncrement"
+                              data-on:click="stepChoiceQuantity(group.id, choice.modifierId, 1)">+</button>
+                          </div>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+
+                <template data-else>
+                  <div class="choice-list">
+                    <template data-for="choice in group.choices" data-key="choice.modifierId">
+                      <div class="choice-row"
+                        data-bind:data-selected="choice.isSelected ? 'true' : 'false'"
+                        data-bind:data-disabled="choice.isDisabled ? 'true' : 'false'">
+                        <label class="choice-label">
+                          <input type="checkbox"
+                            data-bind:checked="choice.isSelected"
+                            data-bind:disabled="choice.isDisabled"
+                            data-on:change="toggleMulti(group.id, choice.modifierId)" />
+                          <span class="choice-main">
+                            <span class="choice-name">
+                              {{choice.name}}
+                              <template data-if="choice.isDefault"><span class="choice-default-tag">Default</span></template>
+                            </span>
+                            <span class="choice-sub">{{choice.metaLine}}</span>
+                          </span>
+                        </label>
+                        <template data-if="choice.isSelected && choice.showPortionControl">
+                          <div class="choice-extra-control">
+                            <label class="sr-only" data-bind:for="choice.portionControlId">Portion for {{choice.name}}</label>
+                            <select class="control portion-select" data-bind:id="choice.portionControlId"
+                              data-bind:value="choice.selectedPortionId"
+                              data-on:change="changePortion(group.id, choice.modifierId, $event)">
+                              <template data-for="portion in group.portions" data-key="portion.id">
+                                <option data-bind:value="portion.id" data-bind:selected="portion.id === choice.selectedPortionId">{{portion.name}}</option>
+                              </template>
+                            </select>
+                          </div>
+                        </template>
+                        <template data-if="choice.isSelected && choice.showQuantityControl">
+                          <div class="choice-extra-control qty-stepper">
+                            <button type="button" class="button qty-btn"
+                              data-bind:aria-label="'Decrease quantity of ' + choice.name"
+                              data-bind:disabled="!choice.canDecrement"
+                              data-on:click="stepChoiceQuantity(group.id, choice.modifierId, -1)">−</button>
+                            <span class="qty-readout" aria-live="polite">{{choice.quantityDisplay}}</span>
+                            <button type="button" class="button qty-btn"
+                              data-bind:aria-label="'Increase quantity of ' + choice.name"
+                              data-bind:disabled="!choice.canIncrement"
+                              data-on:click="stepChoiceQuantity(group.id, choice.modifierId, 1)">+</button>
+                          </div>
+                        </template>
+                      </div>
+                    </template>
+                  </div>
+                </template>
+              </fieldset>
+            </template>
+          </div>
+        </template>
+
+        <template data-if="activeSelectionsList.length">
+          <details class="customizer-detail-block">
+            <summary>Active meal ingredients ({{activeSelectionsList.length}})</summary>
+            <ul class="active-selections-list">
+              <template data-for="sel in activeSelectionsList" data-key="sel.key">
+                <li>
+                  <strong>{{sel.name}}</strong>
+                  <span>{{sel.detail}}</span>
+                </li>
+              </template>
+            </ul>
+          </details>
+        </template>
+
+        <section class="customizer-detail-block" aria-labelledby="allergens-heading">
+          <h3 id="allergens-heading">Reported Allergens</h3>
+          <template data-if="allergenRows.length">
+            <ul class="allergen-report-list">
+              <template data-for="entry in allergenRows" data-key="entry.key">
+                <li>
+                  <span class="allergen-pill">{{entry.label}}</span>
+                  <template data-if="entry.sourcesText">
+                    <span class="allergen-sources">From: {{entry.sourcesText}}</span>
+                  </template>
+                </li>
+              </template>
+            </ul>
+          </template>
+          <template data-else>
+            <template data-if="scrapedAllergensText">
+              <p class="customizer-text-block">{{scrapedAllergensText}}</p>
+            </template>
+            <template data-else>
+              <p class="customizer-muted-note">{{noAllergensMessage}}</p>
+            </template>
+          </template>
+          <p class="customizer-disclaimer">Allergen disclosures reflect published ingredient records and do not guarantee the absence of cross-contact.</p>
+        </section>
+
+        <section class="customizer-detail-block" aria-labelledby="ingredients-heading">
+          <h3 id="ingredients-heading">Ingredient Statement</h3>
+          <template data-if="ingredientStatements.length">
+            <ul class="ingredient-statement-list">
+              <template data-for="stmt in ingredientStatements" data-key="stmt.key">
+                <li>{{stmt.text}}</li>
+              </template>
+            </ul>
+          </template>
+          <template data-else>
+            <p class="customizer-muted-note">Ingredient statement unavailable for this item.</p>
+          </template>
+        </section>
+
+        <template data-if="placementViews.length">
+          <section class="customizer-detail-block" aria-labelledby="placements-heading">
+            <h3 id="placements-heading">Where This Item Is Served</h3>
+            <ul class="placement-list">
+              <template data-for="place in placementViews" data-key="place.key">
+                <li>
+                  <strong>{{place.locationName}}</strong>
+                  <template data-if="place.stationName"> · {{place.stationName}}</template>
+                  <span class="placement-meta">{{place.metaLine}}</span>
+                </li>
+              </template>
+            </ul>
+          </section>
+        </template>
+      </div>
+
+      <aside class="customizer-sidebar-col" aria-label="Nutrition Facts and Meal Planner actions">
+        <div class="nutrition-facts-card" aria-labelledby="nf-title">
+          <template data-if="nutritionFacts">
+            <h3 id="nf-title" class="nf-title">Nutrition Facts</h3>
+            <p class="nf-serving-line">{{servingSummary}}</p>
+            <div class="nf-thick-bar" aria-hidden="true"></div>
+            <div class="nf-calories-row">
+              <div>
+                <span class="nf-amount-label">Amount per serving</span>
+                <span class="nf-calories-label">Calories</span>
+              </div>
+              <span class="nf-calories-value">{{nutritionFacts.calories}}</span>
+            </div>
+            <template data-if="nutritionFacts.fatCalories">
+              <p class="nf-fat-calories">Calories from Fat {{nutritionFacts.fatCalories}}</p>
+            </template>
+            <div class="nf-medium-bar" aria-hidden="true"></div>
+            <p class="nf-dv-header">% Daily Value*</p>
+            <table class="nf-table" aria-label="Nutrition Facts">
+              <thead class="sr-only">
+                <tr>
+                  <th scope="col">Nutrient</th>
+                  <th scope="col">Amount</th>
+                  <th scope="col">% Daily Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <template data-for="row in nutritionFacts.mainRows" data-key="row.key">
+                  <tr data-bind:data-level="row.level">
+                    <th scope="row">{{row.label}}</th>
+                    <td class="nf-amount">{{row.value}}</td>
+                    <td class="nf-dv">{{row.dv}}</td>
+                  </tr>
+                </template>
+              </tbody>
+            </table>
+            <template data-if="nutritionFacts.vitaminRows.length">
+              <div class="nf-thick-bar" aria-hidden="true"></div>
+              <table class="nf-table nf-vitamins-table" aria-label="Vitamins and minerals">
+                <thead class="sr-only">
+                  <tr>
+                    <th scope="col">Vitamin or Mineral</th>
+                    <th scope="col">Amount</th>
+                    <th scope="col">% Daily Value</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <template data-for="row in nutritionFacts.vitaminRows" data-key="row.key">
+                    <tr data-bind:data-level="row.level">
+                      <th scope="row">{{row.label}}</th>
+                      <td class="nf-amount">{{row.value}}</td>
+                      <td class="nf-dv">{{row.dv}}</td>
+                    </tr>
+                  </template>
+                </tbody>
+              </table>
+            </template>
+            <div class="nf-thin-bar" aria-hidden="true"></div>
+            <p class="nf-footnote">* The % Daily Value (DV) tells you how much a nutrient in a serving of food contributes to a daily diet. 2,000 calories a day is used for general nutrition advice.</p>
+          </template>
+          <template data-else>
+            <h3 id="nf-title" class="nf-title">Nutrition Facts</h3>
+            <p class="nf-unavailable-msg">Nutritional information is not available for this TTU menu item. Published prices and menu details are preserved without inventing nutritional values.</p>
+          </template>
+        </div>
+
+        <section class="planner-add-card" aria-labelledby="add-planner-heading">
+          <h3 id="add-planner-heading">Add to Meal Planner</h3>
+          <form class="planner-add-form" data-on:submit.prevent="addToPlanner">
+            <template data-if="placementViews.length > 1">
+              <div class="form-field">
+                <label for="planner-add-location">Dining location</label>
+                <select id="planner-add-location" class="control" data-model="selectedPlacementKey">
+                  <template data-for="place in placementViews" data-key="place.key">
+                    <option data-bind:value="place.key">{{place.optionLabel}}</option>
+                  </template>
+                </select>
+              </div>
+            </template>
+            <div class="form-field">
+              <label for="planner-add-date">Meal date</label>
+              <input id="planner-add-date" class="control" type="date" required data-model="planDate" />
+            </div>
+            <p class="planner-add-summary">{{plannerPreviewSummary}}</p>
+            <button type="submit" class="button button-primary planner-add-submit" data-bind:disabled="calcPending">
+              Add to Meal Planner
+            </button>
+            <p class="customizer-disclaimer">Planned meals are saved locally in this browser for your Planner calendar.</p>
+          </form>
+          <template data-if="addedMessage">
+            <div class="planner-added-banner" role="status">
+              <p>{{addedMessage}}</p>
+              <a class="button" data-bind:href="plannerLinkHref">Open in Planner</a>
+            </div>
+          </template>
+        </section>
+      </aside>
+    </div>
+  </template>
+</section>

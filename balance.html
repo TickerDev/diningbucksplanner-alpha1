@@ -4,17 +4,21 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Balance | Your Dining Bucks Planner</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;900&display=swap"
+          rel="stylesheet" />
     <link rel="stylesheet" href="css/styles.css" />
     <!-- Loads the Plain runtime, which exposes the global Plain object. -->
     <script src="vendor/plain.js" defer></script>
     <!-- Starts Plain.createApp() and supplies shared state and navigation settings. -->
-    <script src="js/app.js" defer></script>
+    <script src="js/appKim.js" defer></script>
     <!-- defer is standard HTML: these scripts run after parsing, in the order shown. -->
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <!-- java graphing that i ripped off of w3-->
 
 </head>
-  <body>
+<body>
     <a class="skip-link" href="#main-content">Skip to content</a>
     <!--
       Plain registers this tag using the native Web Components API,
@@ -26,106 +30,381 @@
     <!-- The page attribute binds the app's currentPage value to the component's page prop. -->
     <!-- Plain updates the prop automatically whenever currentPage changes. -->
     <navbar-component page="{{currentPage}}"></navbar-component>
-    <main id="main-content" tabindex="-1">
-        <div class="page-placeholder">
-            <h1>{{currentPage}}</h1> <!-- Plain inserts currentPage as text and updates it when the value changes. -->
-            <h1 style="font-size : 64px; text-align: center;"> Your Balance: XXX.XXDB</h1>
-            <h3>(10.5DB/Day)(73.50DB)</h3>
-            <br />
-            <br />
+    <main class="dashboard">
+        <section class="balance-summary" aria-labelledby="balance-heading">
+            <h1 id="balance-heading" class="balance-title">
+                Your Balance: <span id="balance-value">600.23DB</span>
+            </h1>
+            <p class="balance-allowance" id="allowance-summary">
+                <button type="button"
+                        class="allowance-trigger"
+                        id="daily-avg-trigger"
+                        aria-expanded="false"
+                        aria-controls="average-editor"
+                        title="Click to configure daily and weekly average">
+                    (<span id="daily-avg-value">10.50DB/Day</span>)
+                </button><button type="button"
+                                 class="allowance-trigger"
+                                 id="weekly-avg-trigger"
+                                 aria-expanded="false"
+                                 aria-controls="average-editor"
+                                 title="Click to configure daily and weekly average">
+                    (<span id="weekly-avg-value">73.50DB/Week</span>)
+                </button>
+            </p>
 
-            <div class="chart-container">
-                <div class="chart-box">
-                    <canvas id="lastWeek"></canvas>
+            <section class="average-editor"
+                     id="average-editor"
+                     aria-label="Daily and weekly Dining Bucks average"
+                     hidden>
+                <header class="editor-header">
+                    <div class="week-tabs" role="tablist" aria-label="Average mode">
+                        <button type="button"
+                                role="tab"
+                                class="week-tab is-active"
+                                data-avg-mode="pace"
+                                aria-selected="true">
+                            Pace
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                class="week-tab"
+                                data-avg-mode="spend"
+                                aria-selected="false">
+                            Spend Avg
+                        </button>
+                        <button type="button"
+                                role="tab"
+                                class="week-tab"
+                                data-avg-mode="manual"
+                                aria-selected="false">
+                            Manual
+                        </button>
+                    </div>
+                    <button type="button"
+                            class="editor-close"
+                            id="close-avg-editor-btn"
+                            aria-label="Close average editor">
+                        &times;
+                    </button>
+                </header>
+
+                <form class="avg-form" id="avg-form">
+                    <div class="avg-grid">
+                        <label class="avg-field">
+                            <span>DB / Day</span>
+                            <input type="number"
+                                   id="avg-daily-input"
+                                   class="avg-input"
+                                   min="0"
+                                   max="100"
+                                   step="0.01"
+                                   inputmode="decimal" />
+                        </label>
+                        <label class="avg-field">
+                            <span>DB / Week</span>
+                            <input type="number"
+                                   id="avg-weekly-input"
+                                   class="avg-input"
+                                   min="0"
+                                   max="700"
+                                   step="0.01"
+                                   inputmode="decimal" />
+                        </label>
+                        <label class="avg-field" id="days-left-field">
+                            <span>Days left</span>
+                            <input type="number"
+                                   id="days-left-input"
+                                   class="avg-input"
+                                   min="1"
+                                   max="365"
+                                   step="0.1"
+                                   inputmode="decimal" />
+                        </label>
+                    </div>
+                    <p class="avg-meta" id="avg-meta-readout">
+                        Actual logged avg: 9.63DB/Day (67.38DB/Week)
+                    </p>
+                </form>
+            </section>
+        </section>
+
+        <section class="weekly-charts" aria-label="Weekly Dining Bucks Spending">
+            <article class="chart-card" aria-labelledby="last-week-heading">
+                <h2 id="last-week-heading" class="chart-title">
+                    Last week:
+                    <span id="last-week-delta" class="delta delta--strong">+5.50DB</span>
+                </h2>
+                <figure class="chart"
+                        aria-label="Bar chart of last week's daily spending. Select any day to edit.">
+                    <div class="chart-plot" id="last-week-plot">
+                        <ul class="chart-y-axis" aria-hidden="true">
+                            <li class="y-label y-label--15">15</li>
+                            <li class="y-label y-label--12">12</li>
+                            <li class="y-label y-label--105" data-threshold-label>10.5</li>
+                            <li class="y-label y-label--9">9</li>
+                            <li class="y-label y-label--6">6</li>
+                            <li class="y-label y-label--3">3</li>
+                        </ul>
+
+                        <div class="chart-grid" aria-hidden="true">
+                            <img class="grid-line grid-line--12"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--105"
+                                 data-threshold-line
+                                 src="assets/threshold-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--9"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--6"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--3"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--0"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                        </div>
+
+                        <ul class="chart-bars" id="last-week-bars"></ul>
+                    </div>
+
+                    <ol class="chart-x-axis" id="last-week-x-axis"></ol>
+                </figure>
+            </article>
+
+            <article class="chart-card chart-card--right"
+                     aria-labelledby="this-week-heading">
+                <h2 id="this-week-heading" class="chart-title">
+                    This week:
+                    <span id="this-week-delta" class="delta">+5.00DB</span>
+                    <span class="delta-projected">
+                        (<span id="this-week-projected-delta" class="delta">+6.00DB</span>)
+                    </span>
+                </h2>
+                <figure class="chart"
+                        aria-label="Bar chart of this week's daily spending. Select any day to edit.">
+                    <div class="chart-plot" id="this-week-plot">
+                        <ul class="chart-y-axis" aria-hidden="true">
+                            <li class="y-label y-label--15">15</li>
+                            <li class="y-label y-label--12">12</li>
+                            <li class="y-label y-label--105" data-threshold-label>10.5</li>
+                            <li class="y-label y-label--9">9</li>
+                            <li class="y-label y-label--6">6</li>
+                            <li class="y-label y-label--3">3</li>
+                        </ul>
+
+                        <div class="chart-grid" aria-hidden="true">
+                            <img class="grid-line grid-line--12"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--105"
+                                 data-threshold-line
+                                 src="assets/threshold-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--9"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--6"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--3"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                            <img class="grid-line grid-line--0"
+                                 src="assets/grid-line.svg"
+                                 width="160"
+                                 height="1"
+                                 alt="" />
+                        </div>
+
+                        <ul class="chart-bars" id="this-week-bars"></ul>
+                    </div>
+
+                    <ol class="chart-x-axis" id="this-week-x-axis"></ol>
+                </figure>
+            </article>
+        </section>
+
+        <section class="editor-toolbar" aria-label="Daily totals controls">
+            <button type="button"
+                    class="toolbar-btn"
+                    id="toggle-editor-btn"
+                    aria-expanded="false"
+                    aria-controls="daily-editor">
+                Edit daily totals
+            </button>
+            <p class="toolbar-status" id="status-message" aria-live="polite">
+                Click any bar to edit
+            </p>
+        </section>
+
+        <section class="daily-editor"
+                 id="daily-editor"
+                 aria-label="Edit daily dining buck totals"
+                 hidden>
+            <header class="editor-header">
+                <div class="week-tabs" role="tablist" aria-label="Select week">
+                    <button type="button"
+                            role="tab"
+                            class="week-tab"
+                            data-week="lastWeek"
+                            aria-selected="false">
+                        Last week
+                    </button>
+                    <button type="button"
+                            role="tab"
+                            class="week-tab is-active"
+                            data-week="thisWeek"
+                            aria-selected="true">
+                        This week
+                    </button>
                 </div>
-                <div class="chart-box">
-                    <canvas id="thisWeek"></canvas>
+                <button type="button"
+                        class="editor-close"
+                        id="close-editor-btn"
+                        aria-label="Close daily editor">
+                    &times;
+                </button>
+            </header>
+
+            <div class="day-pills" id="day-pills" role="group" aria-label="Select day"></div>
+
+            <form class="editor-form" id="editor-form">
+                <div class="editor-field">
+                    <label for="day-amount-input" id="day-amount-label" class="editor-label">
+                        This week · Thu total (DB)
+                    </label>
+                    <div class="amount-controls">
+                        <button type="button"
+                                class="step-btn"
+                                id="decrement-btn"
+                                aria-label="Decrease by 0.50 DB">
+                            -0.50
+                        </button>
+                        <input type="number"
+                               id="day-amount-input"
+                               class="amount-input"
+                               min="0"
+                               max="100"
+                               step="0.01"
+                               inputmode="decimal" />
+                        <button type="button"
+                                class="step-btn"
+                                id="increment-btn"
+                                aria-label="Increase by 0.50 DB">
+                            +0.50
+                        </button>
+                    </div>
                 </div>
-            </div>
 
-            <script>
-                                                                                                const c1tx = document.getElementById('lastWeek').getContext('2d');
-                                                                                                const lastWeek = new Chart(c1tx, {
-                                                                                                    data: {
-                                                                                                        datasets: [
-                                                                                                                                        {
-                                                                                                            type: "line",
-                                                                                                            data: [10.5, 10.5, 10.5, 10.5, 10.5, 10.5, 10.5],
-                                                                                                            borderColor: ["black"],
-                                                                                                            pointRadius: [0, 0, 0, 0, 0, 0, 0],
-                                                                                                            },
-                                                                                                            {
-                                                                                                            type: "bar",
-                                                                                                            data: [8, 12, 9, 6.5, 15, 9, 9],
-                                                                                                                backgroundColor: ["green", "red", "green", "green", "red", "green", "green"],
-                                                                                                            yAxisKey: "Dining Bucks"
-                                                                                                            }
+                <div class="editor-options">
+                    <label class="projected-toggle" id="projected-toggle-wrap">
+                        <input type="checkbox" id="projected-checkbox" />
+                        <span>Projected (not spent yet)</span>
+                    </label>
+                    <span class="week-total-readout" id="week-total-readout">
+                        Spent: 47.50DB
+                    </span>
+                </div>
 
-                                                                                                        ],
-                                                                                                         labels: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-                                                                                                    },
+                <div class="editor-footer">
+                    <button type="button" class="edit-avg-link" id="open-avg-from-editor">
+                        Edit daily/weekly average
+                    </button>
+                    <button type="button" class="reset-btn" id="reset-btn">
+                        Reset defaults
+                    </button>
+                </div>
+            </form>
+        </section>
 
-                                                                                                    options: {
-                                                                                                        plugins: {
-                                                                                                            legend: { display: false },
-                                                                                                            title: {
-                                                                                                                display: true,
-                                                                                                                text: "Last Week: +5.00DB",
-                                                                                                                font: { size: 32 }
-                                                                                                            }
-                                                                                                        }
-                                                                                                    }
-                                                                                                });
-
-                                                                                                const c2tx = document.getElementById('thisWeek').getContext('2d');
-                                                                                                const thisWeek = new Chart(c2tx, {
-                                                                                                    data: {
-                                                                                                        datasets: [
-                                                                                                                                        {
-                                                                                                            type: "line",
-                                                                                                            data: [10.5, 10.5, 10.5, 10.5, 10.5, 10.5, 10.5],
-                                                                                                            borderColor: ["black"],
-                                                                                                            pointRadius: [0, 0, 0, 0, 0, 0, 0],
-                                                                                                            },
-                                                                                                            {
-                                                                                                            type: "bar",
-                                                                                                            data: [11, 8, 6, 12, 15, 9, 9],
-                                                                                                                backgroundColor: ["red", "green", "green", "red", "#d1d1d1", "#d1d1d1", "#d1d1d1"],
-
-                                                                                                            }
-
-                                                                                                        ],
-                                                                                                         labels: ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"],
-                                                                                                    },
-
-                                                                                                    options: {
-                                                                                                        plugins: {
-                                                                                                            legend: { display: false },
-                                                                                                            title: {
-                                                                                                                display: true,
-                                                                                                                text: "This Week: +3.50DB",
-                                                                                                                font: { size: 32 }
-                                                                                                            }
-                                                                                                        }
-                                                                                                    }
-                                                                                                });
-            </script>
-            <hr />
-            <h2 style="text-align: center;">Suggestions:</h2>
-            <img src="C:\Users\pikab\Downloads\HighGitter\diningbucksplanner-alpha1\assets\grilledcheese.jpg" alt="Grilled Cheese" width="25%" height="150px" style="float: left;" />
-            <img src="C:\Users\pikab\Downloads\HighGitter\diningbucksplanner-alpha1\assets\quesadilla.jpg" alt="Quesadilla" width="25%" height="150px" style="float: right" />
-            <img src="C:\Users\pikab\Downloads\HighGitter\diningbucksplanner-alpha1\assets\macandcheese.jpg" alt="Mac & Cheese" width="25%" height="150px" style="display: block; margin-left: auto; margin-right: auto;" />
-            <br />
-            <p style="text-align: left; display:inline-flex; width:35%">Grilled Cheese @ 23Sneed</p>
-            <p style="text-align: center; display: inline-flex; width:35%">Mac & Cheese @ The Commons</p>
-            <p style="text-align: right; display: inline-flex;">Quesadilla @ Sam's Place</p>
-
-
-
-
+        <div class="section-divider" role="separator">
+            <img src="assets/divider-line.svg" width="360" height="1" alt="" />
         </div>
-    </main>
-    <!-- Loads components/footer.html and footer.js, passing the same current-page value. -->
-    <footer-component page="{{currentPage}}"></footer-component>
-  </body>
+
+        <section class="suggested" aria-labelledby="suggested-heading">
+            <h2 id="suggested-heading" class="suggested-heading">Suggested:</h2>
+            <ul class="suggested-list">
+                <li class="suggested-item">
+                    <article class="meal-card">
+                        <button type="button"
+                                class="meal-button"
+                                data-meal-name="Grilled Cheese @ 23Sneed"
+                                data-meal-price="2.59"
+                                aria-label="Add Grilled Cheese at 23Sneed (2.59 DB) to selected day">
+                            <img class="meal-image"
+                                 src="assets/grilled-cheese.png"
+                                 alt="Grilled Cheese at 23Sneed"
+                                 width="45"
+                                 height="30" />
+                            <span class="meal-name">Grilled Cheese @ 23Sneed</span>
+                            <span class="meal-price">2.59DB</span>
+                        </button>
+                    </article>
+                </li>
+                <li class="suggested-item">
+                    <article class="meal-card">
+                        <button type="button"
+                                class="meal-button"
+                                data-meal-name="Mac & Cheese @ The Commons"
+                                data-meal-price="6.50"
+                                aria-label="Add Mac & Cheese at The Commons (6.50 DB) to selected day">
+                            <img class="meal-image"
+                                 src="assets/mac-and-cheese.png"
+                                 alt="Mac & Cheese at The Commons"
+                                 width="45"
+                                 height="30" />
+                            <span class="meal-name">Mac &amp; Cheese @ The Commons</span>
+                            <span class="meal-price">6.50DB</span>
+                        </button>
+                    </article>
+                </li>
+                <li class="suggested-item">
+                    <article class="meal-card">
+                        <button type="button"
+                                class="meal-button"
+                                data-meal-name="Quesadilla @ Sam’s Place"
+                                data-meal-price="5.00"
+                                aria-label="Add Quesadilla at Sam’s Place (5.00 DB) to selected day">
+                            <img class="meal-image"
+                                 src="assets/quesadilla.png"
+                                 alt="Quesadilla at Sam’s Place"
+                                 width="45"
+                                 height="30" />
+                            <span class="meal-name">Quesadilla @ Sam’s Place</span>
+                            <span class="meal-price">5.00DB</span>
+                        </button>
+                    </article>
+                </li>
+            </ul>
+        </section>
+        <!-- Loads components/footer.html and footer.js, passing the same current-page value. -->
+        <footer-component page="{{currentPage}}"></footer-component>
+</body>
 </html>
